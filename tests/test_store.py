@@ -38,10 +38,15 @@ def test_binary_has_magic(tmp_path, index):
     assert (tmp_path / "i.bin").read_bytes().startswith(MAGIC)
 
 
-def test_binary_refuses_positions(tmp_path):
-    idx = build_index([Document("0", Path("0.txt"), "a b")], positions=True)
-    with pytest.raises(ValueError):
-        save(idx, tmp_path / "i.bin")
+@pytest.mark.parametrize("rep", ["slots", "array"])
+def test_binary_keeps_positions(tmp_path, rep):
+    docs = [Document("0", Path("0.txt"), "a b a"), Document("1", Path("1.txt"), "b a")]
+    idx = build_index(docs, rep, positions=True)
+    save(idx, tmp_path / "i.bin")
+    loaded = load(tmp_path / "i.bin")
+    assert loaded.has_positions
+    assert loaded["a"] == idx["a"]  # same Posting objects, positions included
+    assert loaded["a"][0].positions == (0, 2)
 
 
 def test_pickle_of_something_else_is_rejected(tmp_path):

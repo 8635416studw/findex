@@ -12,9 +12,12 @@
    [H bytes]  JSON header: doc lengths, doc metadata, and for every term
               its offset and count inside the data block
    [rest]     data block: one long array('I'); for each term first its
-              doc_ids, then its tfs (4 bytes per number, little-endian)
+              doc_ids, then its tfs, then (if the index has positions) all
+              its positions one posting after another (4 bytes per number,
+              little-endian)
    Loading it only ever reads numbers and JSON, so it cannot run code.
-   It loads into the "array" representation. Positions are not stored.
+   It loads into the "array" representation. Version 1 files (lab 02, no
+   positions) still load.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from array import array
 from pathlib import Path
 
 from findex.index import DocMeta, Index
+from findex.timing import timed
 
 MAGIC = b"FINDEX1\n"
 FORMATS = ("auto", "pickle", "binary")
@@ -52,6 +56,7 @@ def save(index: Index, path: Path | str, fmt: str = "auto") -> str:
     return fmt
 
 
+@timed
 def load(path: Path | str) -> Index:
     """Load an index, detecting the format from the first bytes of the file."""
     path = Path(path)
@@ -69,17 +74,18 @@ def load(path: Path | str) -> Index:
 
 
 def _save_binary(index: Index, path: Path) -> None:
-    if index.has_positions:
-        raise ValueError("binary format does not store positions; use pickle")
     data = array("I")
     terms: list[list[object]] = []
     for term in index.postings:
         ids, tfs = index.doc_ids(term), index.tfs(term)
-        terms.append([term, len(data), len(ids)])
+        positions = index.positions_flat(term)
+        terms.append([term, len(data), len(ids), len(positions)])
         data.extend(ids)
         data.extend(tfs)
+        data.extend(positions)
     header = {
-        "version": 1,
+        "version": 2,
+        "positions": index.has_positions,
         "n_docs": index.n_docs,
         "doc_lengths": [index.doc_lengths[i] for i in range(index.n_docs)],
         "doc_meta": [
@@ -111,12 +117,17 @@ def _load_binary(path: Path) -> Index:
     if sys.byteorder != "little":
         data.byteswap()
 
+    has_positions = bool(header.get("positions", False))
     postings: dict[str, object] = {}
-    for term, offset, count in header["terms"]:
-        postings[term] = (
-            data[offset : offset + count],
-            data[offset + count : offset + 2 * count],
-        )
+    for entry in header["terms"]:
+        term, offset, count = entry[0], entry[1], entry[2]
+        ids = data[offset : offset + count]
+        tfs = data[offset + count : offset + 2 * count]
+        if has_positions:
+            start = offset + 2 * count
+            postings[term] = (ids, tfs, data[start : start + entry[3]])
+        else:
+            postings[term] = (ids, tfs)
     doc_lengths = dict(enumerate(header["doc_lengths"]))
     doc_meta = {i: DocMeta(p, t) for i, (p, t) in enumerate(header["doc_meta"])}
-    return Index(postings, doc_lengths, doc_meta, "array", False)
+    return Index(postings, doc_lengths, doc_meta, "array", has_positions)

@@ -12,14 +12,21 @@ Two engines that must give identical results:
     merge: two-pointer walks over the sorted doc_id lists (O(n + m), no extra memory)
     set:   Python set operations, then sorted() for a stable output
 
+Lab 03: the CLI now does RANKED search with the full query language from
+query.py (parentheses, phrases, precedence) and prints snippets. The lab 02
+left-to-right boolean mode is still there with --boolean.
+
 Usage:
-    uv run python -m findex.search index.bin "space shuttle"
-    uv run python -m findex.search index.bin "nasa OR esa NOT russia" --engine set
+    uv run python -m findex.search index.bin '"space shuttle" (nasa OR esa)'
+    uv run python -m findex.search index.bin "encryption NOT clipper" --scorer tfidf
+    uv run python -m findex.search index.bin "space shuttle" --repeat 2   # cache hit
+    uv run python -m findex.search index.bin "nasa OR esa" --boolean --engine set
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
 import time
 import tracemalloc
 from bisect import bisect_left
@@ -190,33 +197,63 @@ def _format_bytes(n: float) -> str:
     return f"{n} B"
 
 
-def main(argv: list[str] | None = None) -> None:
-    from findex.store import load
+def _read_text(path: str) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
-    parser = argparse.ArgumentParser(description="Boolean search in a saved index.")
+
+def main(argv: list[str] | None = None) -> None:
+    from findex.index import open_index
+    from findex.query import parse as parse_tree
+    from findex.rank import SCORERS, search
+    from findex.snippets import make_snippet
+
+    parser = argparse.ArgumentParser(description="Search a saved index.")
     parser.add_argument("index", type=Path, help="file made by findex.index")
-    parser.add_argument("query", help='e.g. "space shuttle NOT challenger"')
+    parser.add_argument("query", help="e.g. '\"space shuttle\" (nasa OR esa)'")
+    parser.add_argument("--scorer", choices=tuple(SCORERS), default="bm25")
+    parser.add_argument("-k", "--top", type=int, default=10, help="how many to show")
+    parser.add_argument(
+        "--repeat", type=int, default=1, help="run the query N times (cache demo)"
+    )
+    parser.add_argument(
+        "--boolean", action="store_true", help="lab 02 mode: unranked, left to right"
+    )
     parser.add_argument("--engine", choices=tuple(ENGINES), default="merge")
-    parser.add_argument("--top", type=int, default=10, help="how many to show")
     args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.WARNING, format="  [log] %(message)s")
+    for name in ("findex.timed", "findex.cache", "findex.index"):
+        logging.getLogger(name).setLevel(logging.INFO)
 
     tracemalloc.start()
     t0 = time.perf_counter()
-    index = load(args.index)
-    t1 = time.perf_counter()
-    hits = evaluate(index, args.query, args.engine)
-    t2 = time.perf_counter()
+    with open_index(args.index) as index:
+        if args.boolean:  # lab 02 behaviour
+            hits = evaluate(index, args.query, args.engine)
+            print(f'query:       "{args.query}"  (boolean, engine: {args.engine})')
+            print(f"matches:     {len(hits):,} of {index.num_docs:,} documents")
+            for doc_id in hits[: args.top]:
+                print(f"  [{doc_id:>6}] {index.doc_meta[doc_id].title}")
+        else:
+            scorer = SCORERS[args.scorer]
+            terms = parse_tree(args.query).positive_terms()
+            for _ in range(args.repeat):
+                results = search(index, args.query, scorer, args.top)
+            print(f"query:   {args.query}")
+            print(f"tree:    {parse_tree(args.query)!r}")
+            print(f"scorer:  {scorer!r}")
+            print(f"matches: {len(index.matching_ids(args.query)):,} documents\n")
+            for rank, r in enumerate(results, start=1):
+                print(f"{rank:>2}. {r.score:7.3f}  [{r.doc_id}] {r.title}")
+                text = _read_text(index.doc_meta[r.doc_id].path)
+                print(f"    {make_snippet(text, terms)}\n")
+    elapsed = time.perf_counter() - t0
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-
-    print(f'query:       "{args.query}"  (engine: {args.engine})')
-    print(f"matches:     {len(hits):,} of {index.n_docs:,} documents")
-    for doc_id in hits[: args.top]:
-        print(f"  [{doc_id:>6}] {index.doc_meta[doc_id].title}")
-    if len(hits) > args.top:
-        print(f"  ... and {len(hits) - args.top:,} more")
-    print(f"load time:   {t1 - t0:.3f} s")
-    print(f"search time: {(t2 - t1) * 1000:.2f} ms")
+    print(f"total time:  {elapsed:.3f} s")
     print(f"peak memory: {_format_bytes(peak)}")
 
 

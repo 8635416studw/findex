@@ -1,0 +1,12 @@
+[
+  {"query": "\"space shuttle\" launch", "group": "sci.space", "relevant": []},
+  {"query": "clipper chip encryption", "group": "sci.crypt", "relevant": []},
+  {"query": "(hockey OR nhl) playoffs goalie", "group": "rec.sport.hockey", "relevant": []},
+  {"query": "pitcher (batting OR hitting) season", "group": "rec.sport.baseball", "relevant": []},
+  {"query": "motorcycle helmet (riding OR ride)", "group": "rec.motorcycles", "relevant": []},
+  {"query": "car engine oil NOT motorcycle", "group": "rec.autos", "relevant": []},
+  {"query": "jpeg image format", "group": "comp.graphics", "relevant": []},
+  {"query": "\"for sale\" shipping", "group": "misc.forsale", "relevant": []},
+  {"query": "doctor treatment patients", "group": "sci.med", "relevant": []},
+  {"query": "mac monitor apple", "group": "comp.sys.mac.hardware", "relevant": []}
+]

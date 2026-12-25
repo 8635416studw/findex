@@ -165,40 +165,7 @@ JSON and raw numbers.
 ### Measurements
 
 <!-- BENCH:START -->
-Corpus: 18,773 documents. Python 3.15.3 on Windows AMD64.
-
-#### Memory study (M4)
-
-Postings in the index: **3,012,368**. File size and load time are for pickle (the binary format stores the same numbers for every row, so it would hide the difference).
-
-| Representation | Peak build memory | Peak memory per posting | Index file size (pickle) | Load time | Build time |
-|---|---:|---:|---:|---:|---:|
-| `list[PlainPosting]`, plain `@dataclass` | 342.9 MiB | 119 B | 67.5 MiB | 5.28 s | 92.0 s |
-| `list[Posting]`, `slots=True` | 227.9 MiB | 79 B | 50.2 MiB | 12.60 s | 83.0 s |
-| `array('I')` pairs (doc_ids, tfs), no objects | 97.3 MiB | 34 B | 32.9 MiB | 0.80 s | 67.0 s |
-| `list[Posting]`, `slots=True` **+ positions** | 441.5 MiB | 154 B | 66.7 MiB | 14.54 s | 106.6 s |
-
-#### Save / load (M3)
-
-Same index (`slots` representation) saved in both formats:
-
-| Format | File size | Save time | Load time |
-|---|---:|---:|---:|
-| pickle | 50.2 MiB | 20.26 s | 14.94 s |
-| binary | 29.3 MiB | 1.57 s | 0.61 s |
-
-#### Search: merge vs set (M2)
-
-Most common terms: `from` (df 18,773), `subject` (df 18,773). Rarest: `aaaa` (df 1), `aaaaaaaaaaaa` (df 1). Index loaded from the binary file; both engines return identical results (checked).
-
-| Query | Matches | merge | set | Faster |
-|---|---:|---:|---:|---|
-| `from subject` | 18,773 | 5,468.6 µs | 3,154.8 µs | set |
-| `from OR subject` | 18,773 | 4,874.1 µs | 3,474.7 µs | set |
-| `from NOT subject` | 0 | 5,999.6 µs | 2,333.0 µs | set |
-| `aaaa aaaaaaaaaaaa` | 0 | 10.4 µs | 11.1 µs | merge |
-| `aaaa OR aaaaaaaaaaaa` | 2 | 10.7 µs | 11.0 µs | merge |
-| `from aaaa` | 1 | 9.6 µs | 986.7 µs | merge |
+Run `uv run python -m findex.bench data/ --write-readme` to fill this block.
 <!-- BENCH:END -->
 
 ### Where the bytes go
@@ -248,3 +215,159 @@ to look, which is why keys must be immutable and must keep the
 of Python objects, not by the numbers inside them: the same postings take
 several times less space as raw integers in an `array` than as dataclass
 objects.
+
+---
+
+## Lab 03: Ranking and the Object Model
+
+### What I built
+
+| File | What it does |
+|---|---|
+| `src/findex/index.py` | `Index` is now a real object: a read-only `collections.abc.Mapping` from term to `list[Posting]`. `len(index)` (number of terms), `"nasa" in index`, `index["nasa"]`, `for term in index`, `repr`, `==` (returns `NotImplemented` for other types), `bool` (has documents), `index("query")` (ranked search). `num_docs`, `avg_doc_length` (`functools.cached_property`), `doc_length(doc_id)`, `df(term)`. `open_index(path)` is a `@contextmanager` that always closes the index, also when the `with` block raises. |
+| `src/findex/rank.py` | `Scorer` protocol (`score(term, posting, index) -> float`), `TfIdf` and `BM25(k1=1.5, b=0.75)` as frozen dataclasses that can also be called like functions. `search(index, query, scorer=BM25(), k=10)` accumulates `scores[doc_id] += weight` and takes the top k with `heapq.nlargest`. Results are `SearchResult(doc_id, score, title)`, a dataclass with `order=True`. |
+| `src/findex/query.py` | Recursive-descent parser: implicit AND, `AND`, `OR`, `NOT`, parentheses, `"quoted phrases"`. It produces a tree of `Term` / `Phrase` / `And` / `Or` / `Not` nodes, which overload `&`, `|`, `~` and have `evaluate(index)`. Phrases use token positions (`--positions`). |
+| `src/findex/timing.py` | `@timed` (with `functools.wraps`) logs the elapsed milliseconds. It is used on `build_index`, `load` and `search`, and also accepts arguments: `@timed(level=logging.DEBUG)`. |
+| `src/findex/snippets.py` | A window of ±80 characters around the place where the most different query terms appear together, with matched terms in `**bold**`. |
+| `src/findex/evaluation.py`, `qrels.json` | 10 labelled queries and precision@5 for TF-IDF vs BM25. |
+| `src/findex/report.py` | Measures everything below on my corpus and writes it into this README. |
+
+The binary index format (lab 02) now also stores positions (version 2;
+version 1 files still load). `query → matching doc_ids` is cached with
+`functools.lru_cache(maxsize=256)`. Each `Index` wraps its own method in its
+own cache, because decorating the method directly would put the unhashable
+`self` into every cache key and keep old indexes alive.
+
+### Formulas
+
+* TF-IDF: `(1 + log tf) · log(N / df)`
+* BM25: `idf · tf · (k1 + 1) / (tf + k1 · (1 − b + b · dl / avgdl))`, with
+  `idf = log(1 + (N − df + 0.5) / (df + 0.5))`, so the idf is never negative.
+
+### How to run
+
+```bash
+uv run python -m findex.index data/ --out index.bin --positions
+uv run python -m findex.search index.bin '"space shuttle" (nasa OR launch) NOT russian'
+uv run python -m findex.search index.bin "clipper chip" --scorer tfidf
+uv run python -m findex.search index.bin "space shuttle" --repeat 2     # cache hit in the log
+uv run python -m findex.evaluation index.bin                            # P@5 table
+uv run python -m findex.report index.bin --data data/ --write-readme    # the block below
+```
+
+### Relevance labels
+
+A result counts as relevant if it was posted to the newsgroup that matches the
+query topic (for example `sci.space` for `"space shuttle" launch`). The
+authors of the posts chose these groups themselves, so every document already
+carries a human-made topic label. To judge the top-5 documents one by one
+instead, run `uv run python -m findex.evaluation index.bin --label`: it saves
+the chosen documents into `qrels.json`, and the table then uses those labels.
+
+### Results
+
+<!-- LAB3:START -->
+#### Ranking sanity checks (M2)
+
+Corpus: N = 18,773 documents, average length 307 tokens. Common word `article` (df 8,360), rare word `leniency` (df 5).
+
+**1. A rare term outranks a common one.** One occurrence (tf = 1) of each word in the same typical document (doc 290, 307 tokens):
+
+| Term | df | TF-IDF | BM25 |
+|---|---:|---:|---:|
+| `article` | 8,360 | 0.809 | 0.809 |
+| `leniency` | 5 | 8.231 | 8.141 |
+
+Query `article OR leniency` with BM25: the top 3 results all contain the rare word (3/3), although the common word matches 8,360 documents.
+
+**2. Under BM25 the 20th repetition adds almost nothing.** Score of `article` in doc 290 if it appeared tf times:
+
+| tf | TF-IDF | BM25 | BM25 gain from the previous row |
+|---:|---:|---:|---:|
+| 1 | 0.809 | 0.809 | +0.809 |
+| 2 | 1.370 | 1.156 | +0.347 |
+| 3 | 1.698 | 1.349 | +0.193 |
+| 5 | 2.111 | 1.556 | +0.207 |
+| 10 | 2.672 | 1.759 | +0.203 |
+| 19 | 3.191 | 1.875 | +0.116 |
+| 20 | 3.232 | 1.881 | +0.007 |
+
+The 20th occurrence adds 0.0069, which is 0.8% of what the first one added (k1 = 1.5: the score can never exceed idf x (k1 + 1)).
+
+**3. A short document with one match outranks a long one with one match.** Both contain `article` exactly once:
+
+| Document | Length (tokens) | TF-IDF | BM25 |
+|---|---:|---:|---:|
+| [17863] Re: Zionism is Racism | 27 | 0.809 | 1.372 |
+| [1352] Re: More Cool BMP files?? | 15,622 | 0.809 | 0.035 |
+
+TF-IDF gives both the same score (it ignores length); BM25 ranks the short one higher because of the length normalisation (b = 0.75).
+
+#### precision@5: TF-IDF vs BM25 (M4)
+
+| Query | Relevant = | P@5 TF-IDF | P@5 BM25 |
+|---|---|---:|---:|
+| `"space shuttle" launch` | group `sci.space` | 1.0 | 1.0 |
+| `clipper chip encryption` | group `sci.crypt` | 1.0 | 1.0 |
+| `(hockey OR nhl) playoffs goalie` | group `rec.sport.hockey` | 1.0 | 1.0 |
+| `pitcher (batting OR hitting) season` | group `rec.sport.baseball` | 1.0 | 1.0 |
+| `motorcycle helmet (riding OR ride)` | group `rec.motorcycles` | 1.0 | 1.0 |
+| `car engine oil NOT motorcycle` | group `rec.autos` | 1.0 | 1.0 |
+| `jpeg image format` | group `comp.graphics` | 1.0 | 1.0 |
+| `"for sale" shipping` | group `misc.forsale` | 1.0 | 1.0 |
+| `doctor treatment patients` | group `sci.med` | 1.0 | 0.8 |
+| `mac monitor apple` | group `comp.sys.mac.hardware` | 1.0 | 1.0 |
+| **mean** | | **1.00** | **0.98** |
+
+#### @timed and lru_cache in the log (M4)
+
+Build of 200 documents, `open_index`, then the same query twice (second time: cache hit), then with the other scorer (same boolean part, so also a cache hit):
+
+```text
+[findex.timed] build_index took 416.7 ms
+[findex.timed] load took 1019.2 ms
+[findex.index] opened index.bin: Index(num_docs=18773, num_terms=191654, representation='array', positions=True)
+[findex.cache] cache miss for 'space shuttle' (128 docs)
+[findex.timed] search took 4.9 ms
+[findex.cache] cache hit for 'space shuttle' (128 docs)
+[findex.timed] search took 3.2 ms
+[findex.cache] cache hit for 'space shuttle' (128 docs)
+[findex.timed] search took 2.3 ms
+[findex.index] closed index.bin
+```
+
+#### Ranked search with a phrase and parentheses
+
+`"space shuttle" (nasa OR launch) NOT russian` parses to:
+
+```text
+And(left=And(left=Phrase(terms=('space', 'shuttle')), right=Or(left=Term(term='nasa'), right=Term(term='launch'))), right=Not(child=Term(term='russian')))
+```
+
+1. **30.58** [16950] Re: Single Launch Space Station  
+   From: kjenks@gothamcity.jsc.**nasa**.gov Subject: Re: Single **Launch** **Space** Station Organization: **NASA**/JSC/GM2, **Space** **Shuttle** Program Office X-Newsreader:...
+2. **26.87** [8620] Weekly reminder for Frequently Asked Questions list  
+   ...posted approximately monthly. It also covers many questions that come up on sci.**space**.**shuttle** (for **shuttle** **launch** dates, see below). The FAQ is posted with...
+3. **26.46** [8139] Space FAQ 09/15 - Mission Schedules  
+   ...Questions Archive-name: **space**/schedule Last-modified: $Date: 93/04/01 14:39:23 $ **SPACE** **SHUTTLE** ANSWERS, **LAUNCH** SCHEDULES, TV COVERAGE **SHUTTLE** LAUNCHINGS AND...
+4. **23.88** [8135] Space FAQ 01/15 - Introduction  
+   ...Camp / **Space** Commerce Corporation / Spacehab / SPOT Image Other commercial **space** businesses 9 **Space** **shuttle** answers, **launch** schedules, TV coverage...
+5. **23.67** [8136] Space FAQ 02/15 - Network Resources  
+   ...for further details. Elements is a moderated list for fast distribution of **Space** **Shuttle** Keplerian Elements before and during **Shuttle** flights. **NASA** two...
+<!-- LAB3:END -->
+
+### Why BM25 behaves like this
+
+* **Rare beats common**, because the idf is large when few documents contain
+  the term. A word that is in half of the corpus says little about any
+  single document.
+* **Saturation:** in BM25 the factor `tf · (k1 + 1) / (tf + k1 · …)` can never
+  go above `k1 + 1`. Once a word has appeared a few times, extra repetitions
+  barely change the score, so a spam document cannot win by repeating a word.
+  TF-IDF with `1 + log tf` keeps growing, only more slowly.
+* **Length normalisation:** `dl / avgdl` inflates the denominator for long
+  documents. One match in a 40-token post means more than one match in a
+  4,000-token post. With `b = 0` BM25 ignores length completely, and with
+  `b = 1` it normalises fully.
+* **`heapq.nlargest(k, …)`** keeps a heap of only k items: O(n log k) instead
+  of O(n log n) for `sorted(...)[:k]`, and much less memory.
