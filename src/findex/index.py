@@ -30,12 +30,12 @@ import time
 import tracemalloc
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from findex.corpus import Document, iter_documents
 from findex.timing import timed
@@ -43,7 +43,8 @@ from findex.tokenize import tokenize
 
 log = logging.getLogger("findex.index")
 
-REPRESENTATIONS = ("plain", "slots", "array")
+Representation = Literal["plain", "slots", "array"]
+REPRESENTATIONS: tuple[Representation, ...] = ("plain", "slots", "array")
 _EMPTY: tuple[int, ...] = ()
 CACHE_SIZE = 256
 
@@ -86,7 +87,7 @@ class Index(Mapping[str, list[Posting]]):
         postings: dict[str, Any],
         doc_lengths: dict[int, int],
         doc_meta: dict[int, DocMeta],
-        representation: str = "slots",
+        representation: Representation = "slots",
         has_positions: bool = False,
     ) -> None:
         # raw storage; the shape depends on `representation` (see module doc)
@@ -124,7 +125,9 @@ class Index(Mapping[str, list[Posting]]):
         ids, tfs = plist[0], plist[1]
         if not self.has_positions:
             return [Posting(d, t) for d, t in zip(ids, tfs, strict=True)]
-        pos, out, offset = plist[2], [], 0
+        pos = plist[2]
+        out: list[Posting] = []
+        offset = 0
         for d, t in zip(ids, tfs, strict=True):
             out.append(Posting(d, t, tuple(pos[offset : offset + t])))
             offset += t
@@ -169,6 +172,8 @@ class Index(Mapping[str, list[Posting]]):
 
     # defining __eq__ removes the inherited __hash__; an index is a mutable
     # container, so it must stay unhashable (like dict and list)
+    # type: ignore reason: typeshed declares __hash__ as a method, but setting
+    # it to None is the documented way to mark a class unhashable
     __hash__ = None  # type: ignore[assignment]
 
     def __call__(self, query: str, scorer: Any = None, k: int = 10) -> list[Any]:
@@ -280,7 +285,7 @@ def make_title(text: str, path: Path) -> str:
 @timed
 def build_index(
     docs: Iterable[Document],
-    representation: str = "slots",
+    representation: Representation = "slots",
     positions: bool = False,
 ) -> Index:
     """One pass over the lazy document stream from lab 01.
@@ -341,7 +346,7 @@ def build_index(
     )
 
 
-def convert(index: Index, representation: str) -> Index:
+def convert(index: Index, representation: Representation) -> Index:
     """Rebuild the same postings in another representation (no positions)."""
     if representation == index.representation:
         return index
@@ -357,7 +362,7 @@ def convert(index: Index, representation: str) -> Index:
 
 
 @contextmanager
-def open_index(path: Path | str) -> Iterator[Index]:
+def open_index(path: Path | str) -> Generator[Index, None, None]:
     """with open_index("index.bin") as index: ...
 
     Code before `yield` runs on entering the with-block, code in `finally`

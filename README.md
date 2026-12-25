@@ -1,5 +1,7 @@
 # findex
 
+[![CI](https://github.com/8635416studw/findex/actions/workflows/ci.yml/badge.svg)](https://github.com/8635416studw/findex/actions/workflows/ci.yml)
+
 A small search engine built step by step in the Python course.
 Author: Maksym Svystun.
 
@@ -371,3 +373,124 @@ And(left=And(left=Phrase(terms=('space', 'shuttle')), right=Or(left=Term(term='n
   `b = 1` it normalises fully.
 * **`heapq.nlargest(k, …)`** keeps a heap of only k items: O(n log k) instead
   of O(n log n) for `sorted(...)[:k]`, and much less memory.
+
+---
+
+## Lab 04: Types, Tests, Packaging and the CLI
+
+### Install
+
+From the release wheel (no clone needed):
+
+```bash
+uv tool install https://github.com/8635416studw/findex/releases/download/v0.4.0/findex-0.4.0-py3-none-any.whl
+findex --help
+```
+
+From a clone of this repository:
+
+```bash
+uv tool install .      # puts the `findex` command on the PATH
+uv build               # makes dist/findex-0.4.0-py3-none-any.whl
+```
+
+### The `findex` command
+
+```bash
+findex index data/ --out index.bin --positions       # rich progress bar
+findex search index.bin '"space shuttle" (nasa OR launch)' --k 5
+findex search index.bin "clipper chip" --scorer tfidf
+findex search index.bin "nasa" --json > hits.jsonl   # JSON lines, pipe-friendly
+findex stats index.bin --top 20                      # the lab 01 numbers
+findex -v search index.bin "nasa"                    # INFO logs: timings, cache
+findex -vv search index.bin "nasa"                   # DEBUG logs
+```
+
+* Results go to **stdout**. Logs, the progress bar and errors go to
+  **stderr**, so `--json` output can be piped into another program untouched.
+* Expected errors (a missing index file, a broken query, a file that is not
+  an index) print one red line and exit with code 1, with no traceback.
+* Logging is configured once, in the root command of `cli.py` (`-v` = INFO,
+  `-vv` = DEBUG). The other modules only call `logging.getLogger(__name__)`.
+* `[project.scripts] findex = "findex.cli:app"` in `pyproject.toml` creates the
+  `findex` command when the package is installed.
+
+### Typing
+
+* `[tool.pyright] typeCheckingMode = "strict"` covers all of `src/findex`,
+  with **0 errors**.
+* `Scorer` is a `typing.Protocol`. `TfIdf` and `BM25` do not inherit from it:
+  pyright checks that their `score` methods have the right signature.
+* The pipeline is typed with `Iterator` / `Iterable`. Fixed sets of strings
+  are `Literal` types: `Engine = Literal["merge", "set"]`,
+  `ScorerName = Literal["bm25", "tfidf"]`, `Representation`, `Format`.
+* `@timed` uses PEP 695 generics with a `ParamSpec`
+  (`def timed[**P, R](func: Callable[P, R]) -> Callable[P, R]`), so a decorated
+  function keeps its exact signature for the type checker.
+* Every `# type: ignore` has a comment explaining why it is there.
+
+### Tests
+
+`uv run pytest` runs more than 140 tests. They cover:
+
+* the tokenizer, parametrized, including Cyrillic, Greek, ligatures,
+  combining accents and CJK;
+* an index built on a small fixture corpus (`tests/conftest.py`,
+  session-scoped);
+* the merge algorithms, the query parser (whole trees compared, not strings),
+  both scorers with the three sanity checks from lab 03, save/load in both
+  formats, and the CLI through `typer.testing.CliRunner`.
+
+There are five **Hypothesis** properties:
+
+* `load(save(index)) == index`;
+* postings are always sorted and unique;
+* the merges agree with Python set operations;
+* the skewed (bisect) intersection agrees with sets;
+* tokens never contain spaces or start or end with `'` or `-`.
+
+The one test that takes several seconds is marked `@pytest.mark.slow`; skip
+it with `uv run pytest -m "not slow"`.
+
+### Coverage
+
+<!-- COVERAGE:START -->
+**Total coverage: 63%** (statements and branches, `uv run pytest --cov=findex`).
+
+| Module | Statements | Missed | Coverage |
+|---|---:|---:|---:|
+| `__init__.py` | 3 | 0 | 100% |
+| `__main__.py` | 2 | 2 | 0% |
+| `bench.py` | 142 | 142 | 0% |
+| `cli.py` | 153 | 8 | 93% |
+| `corpus.py` | 68 | 14 | 79% |
+| `evaluation.py` | 79 | 79 | 0% |
+| `index.py` | 252 | 46 | 81% |
+| `query.py` | 160 | 7 | 94% |
+| `rank.py` | 65 | 3 | 94% |
+| `report.py` | 118 | 118 | 0% |
+| `search.py` | 165 | 52 | 69% |
+| `snippets.py` | 56 | 3 | 92% |
+| `stats.py` | 69 | 69 | 0% |
+| `store.py` | 89 | 6 | 90% |
+| `timing.py` | 20 | 0 | 100% |
+| `tokenize.py` | 15 | 0 | 100% |
+<!-- COVERAGE:END -->
+
+**What is not covered, on purpose:**
+
+* `bench.py`, `report.py` and most of `evaluation.py`: the measurement scripts
+  from labs 02 and 03. They need the full 20 Newsgroups corpus, run for
+  minutes, and their output is the README tables themselves, so I run them by
+  hand.
+* The `main()` functions of `index.py`, `search.py` and `stats.py`: the old
+  `python -m findex.…` entry points from labs 01 to 03. The same features are
+  now tested through the `findex` CLI.
+* `evaluation.label()`, which asks for keyboard input.
+* `__main__.py`, which is just `python -m findex` → `cli.app()`.
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push and pull request: `uv sync`,
+`ruff check`, `ruff format --check`, `pyright` (strict) and `pytest` with
+coverage. The badge at the top of this README shows the result.

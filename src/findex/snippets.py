@@ -10,13 +10,32 @@ from __future__ import annotations
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
+from pathlib import Path
 
 from findex.tokenize import normalize, tokenize_with_offsets
 
 WIDTH = 80
 
 
+def read_document(path: str | Path) -> str:
+    """Text of a corpus file for snippets ('' if it is gone or unreadable)."""
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 def make_snippet(text: str, terms: Iterable[str], width: int = WIDTH) -> str:
+    """The snippet as one string, matches wrapped in **double stars**."""
+    return "".join(
+        f"**{s}**" if hit else s for s, hit in snippet_parts(text, terms, width)
+    )
+
+
+def snippet_parts(
+    text: str, terms: Iterable[str], width: int = WIDTH
+) -> list[tuple[str, bool]]:
+    """The snippet as (piece, is_match) pairs, so a UI can style the matches."""
     wanted = set(terms)
     # offsets come from the normalized text; show the original text when the
     # normalization did not change its length (almost always), else the
@@ -24,7 +43,8 @@ def make_snippet(text: str, terms: Iterable[str], width: int = WIDTH) -> str:
     shown = text if len(normalize(text)) == len(text) else normalize(text)
     hits = [(s, e, tok) for tok, s, e in tokenize_with_offsets(text) if tok in wanted]
     if not hits:
-        return _clean(shown[: 2 * width]) + ("..." if len(shown) > 2 * width else "")
+        more = "..." if len(shown) > 2 * width else ""
+        return [(_clean(shown[: 2 * width]) + more, False)]
 
     starts = [s for s, _, _ in hits]
     best, best_count = 0, -1
@@ -43,18 +63,30 @@ def make_snippet(text: str, terms: Iterable[str], width: int = WIDTH) -> str:
     while hi < len(shown) and not shown[hi].isspace():
         hi += 1
 
-    parts, cursor = [], lo
+    parts: list[tuple[str, bool]] = [("..." if lo > 0 else "", False)]
+    cursor = lo
     for s, e, _ in hits:
         if s < lo or e > hi:
             continue
-        parts.append(shown[cursor:s])
-        parts.append(f"**{shown[s:e]}**")
+        parts.append((_squash(shown[cursor:s]), False))
+        parts.append((shown[s:e], True))
         cursor = e
-    parts.append(shown[cursor:hi])
-    prefix = "..." if lo > 0 else ""
-    suffix = "..." if hi < len(shown) else ""
-    return prefix + _clean("".join(parts)) + suffix
+    parts.append((_squash(shown[cursor:hi]), False))
+    parts.append(("..." if hi < len(shown) else "", False))
+    # strip the outer whitespace of the whole snippet, drop empty pieces
+    first = next(i for i, (p, h) in enumerate(parts) if p.strip() or h)
+    last = max(i for i, (p, h) in enumerate(parts) if p.strip() or h)
+    if not parts[first][1]:
+        parts[first] = (parts[first][0].lstrip(), False)
+    if not parts[last][1]:
+        parts[last] = (parts[last][0].rstrip(), False)
+    return [(p, h) for p, h in parts[first : last + 1] if p]
+
+
+def _squash(s: str) -> str:
+    """Collapse every run of whitespace (newlines too) into one space."""
+    return re.sub(r"\s+", " ", s)
 
 
 def _clean(s: str) -> str:
-    return re.sub(r"\s+", " ", s).strip()
+    return _squash(s).strip()

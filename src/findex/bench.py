@@ -28,8 +28,8 @@ from itertools import islice
 from pathlib import Path
 
 from findex.corpus import iter_documents
-from findex.index import Index, build_index
-from findex.search import evaluate
+from findex.index import Index, Representation, build_index
+from findex.search import Engine, evaluate
 from findex.store import load, save
 
 START, END = "<!-- BENCH:START -->", "<!-- BENCH:END -->"
@@ -43,14 +43,18 @@ def fmt_bytes(n: float) -> str:
     return f"{n} B"
 
 
-def timed(fn: Callable[[], object]) -> tuple[object, float]:
+def timed[T](fn: Callable[[], T]) -> tuple[T, float]:
+    """Run fn() once; return its result and the seconds it took."""
     t0 = time.perf_counter()
     result = fn()
     return result, time.perf_counter() - t0
 
 
 def measured_build(
-    root: Path, limit: int | None, representation: str, positions: bool = False
+    root: Path,
+    limit: int | None,
+    representation: Representation,
+    positions: bool = False,
 ) -> tuple[Index, int, float]:
     """Build under tracemalloc; return (index, peak bytes, seconds)."""
     gc.collect()
@@ -61,7 +65,7 @@ def measured_build(
     index, seconds = timed(lambda: build_index(docs, representation, positions))
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-    return index, peak, seconds  # type: ignore[return-value]
+    return index, peak, seconds
 
 
 def best_load_time(path: Path) -> float:
@@ -77,7 +81,7 @@ def best_load_time(path: Path) -> float:
 
 
 def memory_study(root: Path, limit: int | None, tmp: Path) -> list[str]:
-    rows = []
+    rows: list[str] = []
     labels = {
         "plain": "`list[PlainPosting]`, plain `@dataclass`",
         "slots": "`list[Posting]`, `slots=True`",
@@ -124,7 +128,7 @@ def memory_study(root: Path, limit: int | None, tmp: Path) -> list[str]:
 
 def store_save(index: Index, tmp: Path) -> dict[str, float]:
     """Save the same index in both formats; return the save times."""
-    save_times = {}
+    save_times: dict[str, float] = {}
     for fmt in ("pickle", "binary"):
         gc.collect()
         _, save_times[fmt] = timed(lambda f=fmt: save(index, tmp / f"index.{f}", f))
@@ -132,7 +136,7 @@ def store_save(index: Index, tmp: Path) -> dict[str, float]:
 
 
 def store_table(save_times: dict[str, float], tmp: Path) -> list[str]:
-    rows = []
+    rows: list[str] = []
     for fmt, save_s in save_times.items():
         path = tmp / f"index.{fmt}"
         load_s = best_load_time(path)
@@ -158,7 +162,7 @@ def pick_terms(index: Index) -> tuple[list[str], list[str]]:
     return common, rare
 
 
-def per_query_us(index: Index, query: str, engine: str) -> float:
+def per_query_us(index: Index, query: str, engine: Engine) -> float:
     timer = timeit.Timer(lambda: evaluate(index, query, engine))
     number, _ = timer.autorange()
     best = min(timer.repeat(repeat=3, number=number))
@@ -175,7 +179,7 @@ def search_study(index: Index) -> list[str]:
         f"{r1} OR {r2}",
         f"{c1} {r1}",
     ]
-    rows = []
+    rows: list[str] = []
     for q in queries:
         hits_m = evaluate(index, q, "merge")
         hits_s = evaluate(index, q, "set")

@@ -56,7 +56,7 @@ def compute_stats_eager(docs: Iterable[Document]) -> Stats:
     return Stats(len(all_docs), len(all_tokens), counts)
 
 
-def _format_bytes(n: int) -> str:
+def _format_bytes(n: float) -> str:
     for unit in ("B", "KiB", "MiB", "GiB"):
         if n < 1024 or unit == "GiB":
             return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"

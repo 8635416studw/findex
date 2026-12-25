@@ -19,3 +19,11 @@ data/
 # Built indexes (lab 02)
 *.bin
 *.pkl
+
+# Coverage
+.coverage
+coverage.json
+htmlcov/
+
+# Hypothesis example database
+.hypothesis/

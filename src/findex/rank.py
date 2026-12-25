@@ -20,7 +20,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 from operator import itemgetter
-from typing import Protocol
+from typing import Literal, Protocol
 
 from findex.index import Index, Posting
 from findex.query import parse
@@ -30,7 +30,14 @@ log = logging.getLogger("findex.cache")
 
 
 class Scorer(Protocol):
+    """Anything with this method is a scorer: TfIdf and BM25 do not inherit
+    from Scorer, pyright checks that their `score` methods match (structural
+    typing, "duck typing" checked before the program runs)."""
+
     def score(self, term: str, posting: Posting, index: Index) -> float: ...
+
+
+ScorerName = Literal["bm25", "tfidf"]
 
 
 @dataclass(frozen=True)
@@ -67,7 +74,11 @@ class BM25:
         return self.score(term, posting, index)
 
 
-SCORERS: dict[str, Scorer] = {"bm25": BM25(), "tfidf": TfIdf()}
+SCORERS: dict[ScorerName, Scorer] = {"bm25": BM25(), "tfidf": TfIdf()}
+
+
+def get_scorer(name: ScorerName) -> Scorer:
+    return SCORERS[name]
 
 
 @dataclass(frozen=True, order=True)

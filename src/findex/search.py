@@ -32,6 +32,7 @@ import tracemalloc
 from bisect import bisect_left
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Literal
 
 from findex.index import Index
 from findex.tokenize import tokenize
@@ -137,7 +138,9 @@ def set_difference(a: Sequence[int], b: Sequence[int]) -> list[int]:
 
 
 Op = Callable[[Sequence[int], Sequence[int]], list[int]]
-ENGINES: dict[str, dict[str, Op]] = {
+Engine = Literal["merge", "set"]
+Operator = Literal["AND", "OR", "NOT"]
+ENGINES: dict[Engine, dict[Operator, Op]] = {
     "merge": {"AND": intersect, "OR": union, "NOT": difference},
     "set": {"AND": set_intersect, "OR": set_union, "NOT": set_difference},
 }
@@ -146,20 +149,20 @@ ENGINES: dict[str, dict[str, Op]] = {
 # ---------- parsing and evaluation ----------
 
 
-def parse(query: str) -> list[tuple[str, str]]:
+def parse(query: str) -> list[tuple[Operator, str]]:
     """'a b OR c NOT d' -> [('AND','a'), ('AND','b'), ('OR','c'), ('NOT','d')]."""
-    items: list[tuple[str, str]] = []
-    op = "AND"
+    items: list[tuple[Operator, str]] = []
+    op: Operator = "AND"
     for word in query.split():
-        if word in OPERATORS:
-            op = word
+        if word == "AND" or word == "OR" or word == "NOT":
+            op = word  # narrowed to Literal["AND", "OR", "NOT"]
             continue
         items.append((op, word))
         op = "AND"
     return items
 
 
-def _operand(index: Index, word: str, engine: str) -> Sequence[int]:
+def _operand(index: Index, word: str, engine: Engine) -> Sequence[int]:
     """doc_ids for one query word (a word like 'e-mail' stays one token)."""
     terms = list(tokenize(word))
     if not terms:
@@ -170,7 +173,7 @@ def _operand(index: Index, word: str, engine: str) -> Sequence[int]:
     return result
 
 
-def evaluate(index: Index, query: str, engine: str = "merge") -> list[int]:
+def evaluate(index: Index, query: str, engine: Engine = "merge") -> list[int]:
     """Return the sorted doc_ids that match `query`."""
     if engine not in ENGINES:
         raise ValueError(f"unknown engine {engine!r}")
@@ -197,18 +200,11 @@ def _format_bytes(n: float) -> str:
     return f"{n} B"
 
 
-def _read_text(path: str) -> str:
-    try:
-        return Path(path).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
 def main(argv: list[str] | None = None) -> None:
     from findex.index import open_index
     from findex.query import parse as parse_tree
-    from findex.rank import SCORERS, search
-    from findex.snippets import make_snippet
+    from findex.rank import SCORERS, SearchResult, search
+    from findex.snippets import make_snippet, read_document
 
     parser = argparse.ArgumentParser(description="Search a saved index.")
     parser.add_argument("index", type=Path, help="file made by findex.index")
@@ -240,7 +236,8 @@ def main(argv: list[str] | None = None) -> None:
         else:
             scorer = SCORERS[args.scorer]
             terms = parse_tree(args.query).positive_terms()
-            for _ in range(args.repeat):
+            results: list[SearchResult] = []
+            for _ in range(max(1, args.repeat)):
                 results = search(index, args.query, scorer, args.top)
             print(f"query:   {args.query}")
             print(f"tree:    {parse_tree(args.query)!r}")
@@ -248,7 +245,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"matches: {len(index.matching_ids(args.query)):,} documents\n")
             for rank, r in enumerate(results, start=1):
                 print(f"{rank:>2}. {r.score:7.3f}  [{r.doc_id}] {r.title}")
-                text = _read_text(index.doc_meta[r.doc_id].path)
+                text = read_document(index.doc_meta[r.doc_id].path)
                 print(f"    {make_snippet(text, terms)}\n")
     elapsed = time.perf_counter() - t0
     _, peak = tracemalloc.get_traced_memory()

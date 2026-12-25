@@ -26,9 +26,10 @@ import re
 import unicodedata
 from collections.abc import Iterator
 
-# One "word character": a letter or digit (\w without "_"),
+# One "word character": a letter or digit (\w without "_" and without ʼ,
+# which Unicode counts as a letter but we treat as an apostrophe),
 # or a combining mark (U+0300–U+036F) such as a stress accent.
-_CHAR = r"(?:[^\W_]|[\u0300-\u036f])"
+_CHAR = r"(?:[^\W_ʼ]|[\u0300-\u036f])"
 # A word: chars, optionally joined by single apostrophes or hyphens.
 WORD_RE = re.compile(rf"{_CHAR}+(?:['’ʼ\-]{_CHAR}+)*")
 

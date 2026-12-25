@@ -86,3 +86,21 @@ def iter_documents(root: Path) -> Iterator[Document]:
             yield from _read_txt(path, root)
         elif path.suffix == ".jsonl":
             yield from _read_jsonl(path)
+
+
+def count_files(root: Path) -> int | None:
+    """How many .txt files iter_documents will open (for a progress bar).
+
+    None when the count is unknown in advance (a .jsonl file holds many
+    documents, one per line).
+    """
+    root = Path(root)
+    if root.is_file():
+        return None if root.suffix == ".jsonl" else 1
+    total = 0
+    for path in root.rglob("*"):
+        if path.suffix == ".jsonl":
+            return None
+        if path.suffix == ".txt" and path.is_file():
+            total += 1
+    return total

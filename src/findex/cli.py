@@ -1,0 +1,337 @@
+"""Lab 04: the `findex` command line (typer + rich).
+
+    findex index data/ --out index.bin --positions     # progress bar
+    findex search index.bin '"space shuttle" launch'    # rich table
+    findex search index.bin "nasa" --json > hits.jsonl  # JSON lines on stdout
+    findex stats index.bin
+    findex -v search ...    # INFO logs (timings, cache)  -> stderr
+    findex -vv search ...   # DEBUG logs                  -> stderr
+
+Results go to stdout, every diagnostic (logs, progress bar, errors) goes to
+stderr, so `findex search ... --json | other-tool` only ever sees the data.
+Expected problems (missing file, bad query) print one red line and exit with
+code 1 instead of a traceback.
+
+Logging is configured once, here, in the root callback. Every other module
+only does `log = logging.getLogger(__name__)` and never configures anything.
+
+No `from __future__ import annotations` in this file: typer reads the
+annotations at runtime to build the command line options.
+"""
+
+import heapq
+import json
+import logging
+import pickle
+from collections.abc import Iterable, Iterator
+from enum import StrEnum
+from itertools import islice
+from operator import itemgetter
+from pathlib import Path
+from typing import Annotated, NoReturn
+
+import typer
+from rich.console import Console
+from rich.logging import RichHandler
+from rich.markup import escape
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TaskID,
+    TextColumn,
+    TimeElapsedColumn,
+)
+from rich.table import Table
+from rich.text import Text
+
+from findex.corpus import Document, count_files, iter_documents
+from findex.index import Index, build_index, open_index
+from findex.query import QuerySyntaxError, parse
+from findex.rank import BM25, Scorer, SearchResult, TfIdf, search
+from findex.snippets import read_document, snippet_parts
+from findex.store import save
+
+log = logging.getLogger(__name__)
+
+app = typer.Typer(
+    name="findex",
+    help="findex: a small search engine over a text corpus.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+# rich looks up sys.stdout / sys.stderr every time it writes, so these also
+# work inside typer's CliRunner, which swaps the streams during a test
+console = Console()
+err_console = Console(stderr=True)
+
+READ_ERRORS = (OSError, ValueError, TypeError, EOFError, pickle.UnpicklingError)
+
+
+class ScorerChoice(StrEnum):
+    bm25 = "bm25"
+    tfidf = "tfidf"
+
+
+SCORERS: dict[ScorerChoice, Scorer] = {
+    ScorerChoice.bm25: BM25(),
+    ScorerChoice.tfidf: TfIdf(),
+}
+
+
+# ---------------- logging: configured once, here ----------------
+
+
+class _LogState:
+    handler: logging.Handler | None = None
+
+
+def configure_logging(verbosity: int) -> None:
+    """0 -> WARNING, 1 (-v) -> INFO, 2+ (-vv) -> DEBUG. Output: stderr."""
+    if verbosity <= 0:
+        level = logging.WARNING
+    elif verbosity == 1:
+        level = logging.INFO
+    else:
+        level = logging.DEBUG
+    root = logging.getLogger()
+    if _LogState.handler is not None:  # calling twice must not double the output
+        root.removeHandler(_LogState.handler)
+    handler = RichHandler(
+        console=err_console, show_time=False, show_path=False, markup=False
+    )
+    handler.setLevel(level)
+    root.addHandler(handler)
+    root.setLevel(level)
+    _LogState.handler = handler
+
+
+def fail(message: str) -> NoReturn:
+    """An expected error: one clear line on stderr, exit code 1, no traceback."""
+    err_console.print(f"[bold red]error:[/] {escape(message)}")
+    raise typer.Exit(code=1)
+
+
+@app.callback()
+def main(
+    verbose: Annotated[
+        int,
+        typer.Option(
+            "--verbose", "-v", count=True, help="-v: INFO logs, -vv: DEBUG logs."
+        ),
+    ] = 0,
+) -> None:
+    """findex: a small search engine over a text corpus."""
+    configure_logging(verbose)
+
+
+# ---------------- findex index ----------------
+
+
+def _tick(
+    docs: Iterable[Document], progress: Progress, task: TaskID
+) -> Iterator[Document]:
+    """Pass documents through unchanged, moving the progress bar for each."""
+    for doc in docs:
+        progress.advance(task)
+        yield doc
+
+
+@app.command("index")
+def index_command(
+    corpus: Annotated[
+        Path, typer.Argument(help="Corpus: a directory of .txt files or a .jsonl file.")
+    ],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Where to save the index.")],
+    positions: Annotated[
+        bool, typer.Option("--positions", help="Store word positions (for phrases).")
+    ] = False,
+    limit: Annotated[
+        int,
+        typer.Option("--limit", min=0, help="Only the first N documents (0 = all)."),
+    ] = 0,
+) -> None:
+    """Build the index from a corpus and save it."""
+    if not corpus.exists():
+        fail(f"corpus not found: {corpus}")
+    total = count_files(corpus)
+    docs: Iterable[Document] = iter_documents(corpus)
+    if limit:
+        docs = islice(docs, limit)
+        total = limit if total is None else min(total, limit)
+
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        console=err_console,
+    ) as progress:
+        task = progress.add_task("indexing", total=total)
+        index = build_index(_tick(docs, progress, task), "array", positions)
+        # skipped (badly encoded) files never reach the bar: close it at 100 %
+        progress.update(task, total=index.num_docs, completed=index.num_docs)
+
+    try:
+        fmt = save(index, out)
+    except OSError as exc:
+        fail(f"cannot write {out}: {exc.strerror or exc}")
+    log.info("saved %s in %s format", out, fmt)
+    console.print(
+        f"Indexed [bold]{index.num_docs:,}[/] documents, "
+        f"[bold]{len(index):,}[/] terms -> [bold]{escape(str(out))}[/]"
+    )
+
+
+# ---------------- findex search ----------------
+
+
+def _snippet_text(path: str, terms: list[str]) -> Text:
+    text = Text()
+    for piece, hit in snippet_parts(read_document(path), terms):
+        text.append(piece, style="bold yellow" if hit else None)
+    return text
+
+
+@app.command("search")
+def search_command(
+    index_path: Annotated[
+        Path, typer.Argument(metavar="INDEX", help="Index file from `findex index`.")
+    ],
+    query: Annotated[
+        str, typer.Argument(help='Query, e.g. "space shuttle" (nasa OR esa) NOT moon')
+    ],
+    k: Annotated[int, typer.Option("--k", "-k", min=1, help="How many results.")] = 10,
+    scorer: Annotated[
+        ScorerChoice, typer.Option("--scorer", case_sensitive=False, help="Ranking.")
+    ] = ScorerChoice.bm25,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print JSON lines to stdout.")
+    ] = False,
+) -> None:
+    """Ranked search with snippets."""
+    try:
+        tree = parse(query)
+    except QuerySyntaxError as exc:
+        fail(f"bad query: {exc}")
+    if not index_path.is_file():
+        fail(f"index file not found: {index_path}")
+
+    try:
+        with open_index(index_path) as index:
+            results = search(index, query, SCORERS[scorer], k)
+            matches = len(index.matching_ids(query))
+            paths = {r.doc_id: index.doc_meta[r.doc_id].path for r in results}
+    except READ_ERRORS as exc:
+        fail(f"cannot search {index_path}: {exc}")
+
+    terms = tree.positive_terms()
+    if as_json:
+        for rank, r in enumerate(results, start=1):
+            parts = snippet_parts(read_document(paths[r.doc_id]), terms)
+            record = {
+                "rank": rank,
+                "doc_id": r.doc_id,
+                "score": round(r.score, 6),
+                "title": r.title,
+                "path": paths[r.doc_id],
+                "snippet": "".join(p for p, _ in parts),
+            }
+            typer.echo(json.dumps(record))
+        return
+
+    _print_results(query, scorer, matches, results, paths, terms)
+
+
+def _print_results(
+    query: str,
+    scorer: ScorerChoice,
+    matches: int,
+    results: list[SearchResult],
+    paths: dict[int, str],
+    terms: list[str],
+) -> None:
+    table = Table(title=f"{escape(query)}  ({scorer.value}, {matches:,} matches)")
+    table.add_column("#", justify="right")
+    table.add_column("Score", justify="right")
+    table.add_column("Doc", justify="right")
+    table.add_column("Title")
+    table.add_column("Snippet")
+    for rank, r in enumerate(results, start=1):
+        table.add_row(
+            str(rank),
+            f"{r.score:.2f}",
+            str(r.doc_id),
+            Text(r.title),
+            _snippet_text(paths[r.doc_id], terms),
+        )
+    console.print(table)
+
+
+# ---------------- findex stats ----------------
+
+
+def _file_size(path: Path) -> str:
+    size = float(path.stat().st_size)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if size < 1024 or unit == "GiB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size} B"
+
+
+def corpus_numbers(index: Index) -> dict[str, str]:
+    tokens = sum(index.doc_lengths.values())
+    return {
+        "Documents": f"{index.num_docs:,}",
+        "Tokens": f"{tokens:,}",
+        "Vocabulary": f"{len(index):,}",
+        "Postings": f"{index.n_postings():,}",
+        "Average document length": f"{index.avg_doc_length:.1f} tokens",
+        "Positions stored": "yes" if index.has_positions else "no",
+    }
+
+
+@app.command("stats")
+def stats_command(
+    index_path: Annotated[
+        Path, typer.Argument(metavar="INDEX", help="Index file from `findex index`.")
+    ],
+    top: Annotated[
+        int, typer.Option("--top", min=0, help="How many frequent terms to show.")
+    ] = 20,
+) -> None:
+    """Corpus statistics (the lab 01 numbers) from a saved index."""
+    if not index_path.is_file():
+        fail(f"index file not found: {index_path}")
+    try:
+        with open_index(index_path) as index:
+            numbers = corpus_numbers(index)
+            frequency = {term: sum(index.tfs(term)) for term in index}
+    except READ_ERRORS as exc:
+        fail(f"cannot read {index_path}: {exc}")
+    numbers["Index file"] = f"{index_path} ({_file_size(index_path)})"
+
+    summary = Table(title="Corpus", show_header=False)
+    summary.add_column("What")
+    summary.add_column("Value", justify="right")
+    for name, value in numbers.items():
+        summary.add_row(name, escape(value))
+    console.print(summary)
+
+    if top:
+        terms = Table(title=f"Top {top} terms")
+        terms.add_column("#", justify="right")
+        terms.add_column("Term")
+        terms.add_column("Count", justify="right")
+        best = heapq.nlargest(top, frequency.items(), key=itemgetter(1))
+        for rank, (term, count) in enumerate(best, start=1):
+            terms.add_row(str(rank), Text(term), f"{count:,}")
+        console.print(terms)
+
+
+if __name__ == "__main__":
+    app()

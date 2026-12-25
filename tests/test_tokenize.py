@@ -1,5 +1,7 @@
 import inspect
 
+import pytest
+
 from findex.tokenize import tokenize
 
 
@@ -76,3 +78,21 @@ def test_digits():
 
 def test_underscore_splits():
     assert toks("snake_case") == ["snake", "case"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Hello", ["hello"]),
+        ("ПРИВІТ", ["привіт"]),
+        ("Ґанок і їжак", ["ґанок", "і", "їжак"]),
+        ("ΣΟΦΙΑ", ["σοφια"]),  # casefold maps final and normal sigma alike
+        ("ﬁle", ["file"]),  # the "fi" ligature casefolds to two letters
+        ("e\u0301te\u0301", ["été"]),  # combining accents composed by NFC
+        ("日本語 text", ["日本語", "text"]),
+        ("a.b,c;d", ["a", "b", "c", "d"]),
+        ("", []),
+    ],
+)
+def test_unicode_table(text, expected):
+    assert toks(text) == expected

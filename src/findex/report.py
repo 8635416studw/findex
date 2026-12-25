@@ -22,8 +22,7 @@ from findex.evaluation import load_qrels, table
 from findex.index import Index, Posting, build_index, open_index
 from findex.query import parse
 from findex.rank import BM25, TfIdf, search
-from findex.search import _read_text
-from findex.snippets import make_snippet
+from findex.snippets import make_snippet, read_document
 
 START, END = "<!-- LAB3:START -->", "<!-- LAB3:END -->"
 DEMO_QUERY = '"space shuttle" (nasa OR launch) NOT russian'
@@ -176,7 +175,7 @@ def demo(index: Index) -> list[str]:
     ]
     terms = parse(DEMO_QUERY).positive_terms()
     for rank, r in enumerate(search(index, DEMO_QUERY, BM25(), 5), start=1):
-        text = _read_text(index.doc_meta[r.doc_id].path)
+        text = read_document(index.doc_meta[r.doc_id].path)
         snippet = make_snippet(text, terms).replace("|", "\\|")
         lines.append(f"{rank}. **{r.score:.2f}** [{r.doc_id}] {r.title}  ")
         lines.append(f"   {snippet}")

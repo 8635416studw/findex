@@ -22,6 +22,7 @@ def test_posting_is_frozen_hashable_slotted():
     assert {p, Posting(1, 2)} == {p}  # equal -> same hash -> one set element
     assert not hasattr(p, "__dict__")
     with pytest.raises(dataclasses.FrozenInstanceError):
+        # type: ignore reason: assigning to a frozen field on purpose
         p.tf = 5  # type: ignore[misc]
 
 

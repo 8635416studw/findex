@@ -64,7 +64,8 @@ def precision_at_k(index: Index, j: Judgement, scorer: Scorer, k: int = K) -> fl
 
 def table(index: Index, qrels: list[Judgement]) -> list[str]:
     tfidf, bm25 = TfIdf(), BM25()
-    rows, sums = [], [0.0, 0.0]
+    rows: list[str] = []
+    sums = [0.0, 0.0]
     for j in qrels:
         p_t = precision_at_k(index, j, tfidf)
         p_b = precision_at_k(index, j, bm25)
@@ -84,10 +85,9 @@ def table(index: Index, qrels: list[Judgement]) -> list[str]:
 def label(index: Index, qrels: list[Judgement], path: Path) -> None:
     """Show the union of both top-5 lists and ask y/n for each document."""
     from findex.query import parse
-    from findex.search import _read_text
-    from findex.snippets import make_snippet
+    from findex.snippets import make_snippet, read_document
 
-    out = []
+    out: list[dict[str, object]] = []
     for j in qrels:
         seen: dict[int, None] = {}
         for scorer in (TfIdf(), BM25()):
@@ -95,11 +95,11 @@ def label(index: Index, qrels: list[Judgement], path: Path) -> None:
                 seen[r.doc_id] = None
         terms = parse(j.query).positive_terms()
         print(f"\n=== {j.query}")
-        relevant = []
+        relevant: list[str] = []
         for doc_id in seen:
             meta = index.doc_meta[doc_id]
             print(f"\n[{doc_id}] {meta.title}\n  {meta.path}")
-            print("  " + make_snippet(_read_text(meta.path), terms))
+            print("  " + make_snippet(read_document(meta.path), terms))
             if input("  relevant? [y/N] ").strip().lower().startswith("y"):
                 relevant.append(norm_path(meta.path))
         out.append({"query": j.query, "group": j.group, "relevant": relevant})

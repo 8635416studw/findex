@@ -28,21 +28,23 @@ import struct
 import sys
 from array import array
 from pathlib import Path
+from typing import Any, Literal
 
 from findex.index import DocMeta, Index
 from findex.timing import timed
 
 MAGIC = b"FINDEX1\n"
-FORMATS = ("auto", "pickle", "binary")
+Format = Literal["auto", "pickle", "binary"]
+FORMATS: tuple[Format, ...] = ("auto", "pickle", "binary")
 
 
-def _resolve(path: Path, fmt: str) -> str:
+def _resolve(path: Path, fmt: Format) -> Format:
     if fmt != "auto":
         return fmt
     return "pickle" if path.suffix == ".pkl" else "binary"
 
 
-def save(index: Index, path: Path | str, fmt: str = "auto") -> str:
+def save(index: Index, path: Path | str, fmt: Format = "auto") -> Format:
     """Save `index` to `path`. Returns the format actually used."""
     path = Path(path)
     fmt = _resolve(path, fmt)
@@ -62,12 +64,17 @@ def load(path: Path | str) -> Index:
     path = Path(path)
     with path.open("rb") as f:
         head = f.read(len(MAGIC))
-    if head == MAGIC:
-        return _load_binary(path)
-    # SECURITY: pickle.load executes code chosen by whoever wrote the file.
-    # Only load pickle files that you built yourself on this machine.
-    with path.open("rb") as f:
-        index = pickle.load(f)
+    try:
+        if head == MAGIC:
+            return _load_binary(path)
+        # SECURITY: pickle.load executes code chosen by whoever wrote the file.
+        # Only load pickle files that you built yourself on this machine.
+        with path.open("rb") as f:
+            index = pickle.load(f)
+    except OSError:
+        raise  # missing file, no permission: keep the clear OS message
+    except Exception as exc:  # pickle/json/struct can raise many types
+        raise ValueError(f"{path} is not a valid findex index ({exc})") from exc
     if not isinstance(index, Index):
         raise TypeError(f"{path} does not contain a findex Index")
     return index
@@ -109,7 +116,7 @@ def _load_binary(path: Path) -> Index:
         if f.read(len(MAGIC)) != MAGIC:
             raise ValueError(f"{path} is not a findex binary index")
         (header_len,) = struct.unpack("<Q", f.read(8))
-        header = json.loads(f.read(header_len).decode("utf-8"))
+        header: dict[str, Any] = json.loads(f.read(header_len).decode("utf-8"))
         data = array("I")
         if data.itemsize != 4:
             raise RuntimeError("array('I') is not 4 bytes on this platform")
@@ -128,6 +135,7 @@ def _load_binary(path: Path) -> Index:
             postings[term] = (ids, tfs, data[start : start + entry[3]])
         else:
             postings[term] = (ids, tfs)
-    doc_lengths = dict(enumerate(header["doc_lengths"]))
+    lengths: list[int] = header["doc_lengths"]
+    doc_lengths = dict(enumerate(lengths))
     doc_meta = {i: DocMeta(p, t) for i, (p, t) in enumerate(header["doc_meta"])}
     return Index(postings, doc_lengths, doc_meta, "array", has_positions)

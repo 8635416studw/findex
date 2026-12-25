@@ -41,10 +41,10 @@ class Node:
     """Base class: operator overloading shared by all nodes."""
 
     def __and__(self, other: Node) -> Node:
-        return And(self, other) if isinstance(other, Node) else NotImplemented
+        return And(self, other)
 
     def __or__(self, other: Node) -> Node:
-        return Or(self, other) if isinstance(other, Node) else NotImplemented
+        return Or(self, other)
 
     def __invert__(self) -> Node:
         return Not(self)
@@ -90,7 +90,7 @@ class Phrase(Node):
         ]
         sets = [{d: set(pos) for d, pos in w.items()} for w in where[1:]]
         # 3) word i must sit at position start + i
-        out = []
+        out: list[int] = []
         for doc in candidates:
             for start in where[0][doc]:
                 if all(start + i in s[doc] for i, s in enumerate(sets, start=1)):
@@ -226,11 +226,11 @@ class _Parser:
             return node
         if kind in ("WORD", "PHRASE"):
             _, text = self.take()
-            terms = tuple(tokenize(text))
+            terms = list(tokenize(text))
             if not terms:
                 raise QuerySyntaxError(f"{text!r} contains no searchable word")
             if kind == "PHRASE" and len(terms) > 1:
-                return Phrase(terms)
+                return Phrase(tuple(terms))
             # a word like "snake_case" gives two tokens: both must be present
             node: Node = Term(terms[0])
             for t in terms[1:]:
