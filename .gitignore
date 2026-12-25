@@ -15,3 +15,7 @@ data/
 # Tools
 .pytest_cache/
 .ruff_cache/
+
+# Built indexes (lab 02)
+*.bin
+*.pkl
