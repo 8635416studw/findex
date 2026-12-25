@@ -23,9 +23,8 @@ import heapq
 import json
 import logging
 import pickle
-from collections.abc import Iterable, Iterator
+import traceback
 from enum import StrEnum
-from itertools import islice
 from operator import itemgetter
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -39,15 +38,20 @@ from rich.progress import (
     MofNCompleteColumn,
     Progress,
     SpinnerColumn,
-    TaskID,
     TextColumn,
     TimeElapsedColumn,
 )
 from rich.table import Table
 from rich.text import Text
 
-from findex.corpus import Document, count_files, iter_documents
-from findex.index import Index, build_index, open_index
+from findex.corpus import iter_paths
+from findex.index import Index, open_index
+from findex.parallel import (
+    DEFAULT_EXECUTOR,
+    ExecutorName,
+    IndexBuildError,
+    build_parallel,
+)
 from findex.query import QuerySyntaxError, parse
 from findex.rank import BM25, Scorer, SearchResult, TfIdf, search
 from findex.snippets import read_document, snippet_parts
@@ -130,13 +134,27 @@ def main(
 # ---------------- findex index ----------------
 
 
-def _tick(
-    docs: Iterable[Document], progress: Progress, task: TaskID
-) -> Iterator[Document]:
-    """Pass documents through unchanged, moving the progress bar for each."""
-    for doc in docs:
-        progress.advance(task)
-        yield doc
+class ExecutorChoice(StrEnum):
+    serial = "serial"
+    threads = "threads"
+    processes = "processes"
+
+
+EXECUTOR_NAMES: dict[ExecutorChoice, ExecutorName] = {
+    ExecutorChoice.serial: "serial",
+    ExecutorChoice.threads: "threads",
+    ExecutorChoice.processes: "processes",
+}
+DEFAULT_EXECUTOR_CHOICE = ExecutorChoice(DEFAULT_EXECUTOR)
+
+
+def _print_worker_failure(exc: IndexBuildError) -> NoReturn:
+    """Show the worker's own traceback, then the usual one-line error."""
+    cause = exc.__cause__
+    if cause is not None:
+        trace = "".join(traceback.format_exception(cause))
+        err_console.print(Text(trace.rstrip(), style="dim"))
+    fail(str(exc))
 
 
 @app.command("index")
@@ -150,17 +168,25 @@ def index_command(
     ] = False,
     limit: Annotated[
         int,
-        typer.Option("--limit", min=0, help="Only the first N documents (0 = all)."),
+        typer.Option("--limit", min=0, help="Only the first N files (0 = all)."),
     ] = 0,
+    workers: Annotated[
+        int,
+        typer.Option(
+            "--workers", "-w", min=0, help="Parallel workers (0 = os.cpu_count())."
+        ),
+    ] = 0,
+    executor: Annotated[
+        ExecutorChoice,
+        typer.Option("--executor", case_sensitive=False, help="How to run workers."),
+    ] = DEFAULT_EXECUTOR_CHOICE,
 ) -> None:
     """Build the index from a corpus and save it."""
     if not corpus.exists():
         fail(f"corpus not found: {corpus}")
-    total = count_files(corpus)
-    docs: Iterable[Document] = iter_documents(corpus)
+    paths = list(iter_paths(corpus))
     if limit:
-        docs = islice(docs, limit)
-        total = limit if total is None else min(total, limit)
+        paths = paths[:limit]
 
     with Progress(
         SpinnerColumn(),
@@ -170,10 +196,19 @@ def index_command(
         TimeElapsedColumn(),
         console=err_console,
     ) as progress:
-        task = progress.add_task("indexing", total=total)
-        index = build_index(_tick(docs, progress, task), "array", positions)
-        # skipped (badly encoded) files never reach the bar: close it at 100 %
-        progress.update(task, total=index.num_docs, completed=index.num_docs)
+        task = progress.add_task(f"indexing ({executor.value})", total=len(paths))
+        try:
+            index, stats = build_parallel(
+                paths,
+                EXECUTOR_NAMES[executor],
+                workers,
+                positions,
+                progress=lambda n: progress.advance(task, n),
+            )
+        except IndexBuildError as exc:
+            progress.stop()
+            _print_worker_failure(exc)
+        progress.update(task, completed=len(paths))
 
     try:
         fmt = save(index, out)
@@ -182,7 +217,9 @@ def index_command(
     log.info("saved %s in %s format", out, fmt)
     console.print(
         f"Indexed [bold]{index.num_docs:,}[/] documents, "
-        f"[bold]{len(index):,}[/] terms -> [bold]{escape(str(out))}[/]"
+        f"[bold]{len(index):,}[/] terms -> [bold]{escape(str(out))}[/] "
+        f"({stats.executor}, {stats.workers} workers, "
+        f"{stats.map_s + stats.merge_s:.1f} s)"
     )
 
 

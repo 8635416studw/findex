@@ -1,0 +1,58 @@
+{
+  "python": "3.15.3",
+  "gil_enabled": true,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu": {
+    "single_s": 0.5682784999999058,
+    "serial_2_s": 1.1419347999999445,
+    "threads_2_s": 1.1109396000001652,
+    "processes_2_s": 0.9756341000002067
+  },
+  "races": {
+    "threads": 4,
+    "per_thread": 250000,
+    "expected": 1000000,
+    "int += 1": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.06297799999993003
+    },
+    "int += 1 with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.15063599999984945
+    },
+    "read, call, write": {
+      "got": 459714,
+      "lost": 540286,
+      "seconds": 0.07738479999989067
+    },
+    "read, call, write with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.3699301999999989
+    },
+    "Counter[w] += 1": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.13779569999996966
+    },
+    "Counter[w] += 1 with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.23757290000003195
+    }
+  },
+  "switch_interval": {
+    "default_interval_s": 0.005,
+    "0.1": 1.1245989000003647,
+    "0.005": 1.105989099999988,
+    "0.0001": 1.3382214999996904,
+    "1e-06": 1.362692799999877
+  },
+  "lambda": {
+    "error": "PicklingError",
+    "message": "Can't pickle local object <function lambda_to_process.<locals>.<lambda> at 0x000001DACBC61640>"
+  },
+  "dis": "249           RESUME                   0\n\n251           LOAD_GLOBAL              0 (counter)\n              LOAD_SMALL_INT           1\n              BINARY_OP               13 (+=)\n              STORE_GLOBAL             0 (counter)\n              LOAD_COMMON_CONSTANT     7 (None)\n              RETURN_VALUE\n"
+}

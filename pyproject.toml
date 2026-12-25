@@ -1,7 +1,7 @@
 [project]
 name = "findex"
-version = "0.4.0"
-description = "A small search engine built step by step: lazy corpus, inverted index, BM25, query language, CLI."
+version = "0.5.0"
+description = "A small search engine built step by step: lazy corpus, inverted index, BM25, query language, CLI, parallel indexing."
 readme = "README.md"
 authors = [
     { name = "Maksym Svystun" }

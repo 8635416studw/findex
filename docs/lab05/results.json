@@ -1,0 +1,897 @@
+{
+  "corpus": {
+    "path": "data\\20news",
+    "limit": 0,
+    "files": 18846
+  },
+  "runs_per_config": 3,
+  "configs": {
+    "gil:serial:1": {
+      "build": "gil",
+      "executor": "serial",
+      "workers": 1,
+      "runs": [
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 14.032399499999883,
+          "cpu_s": 13.859375,
+          "map_s": 13.491221100000075,
+          "merge_s": 0.5168884999998227,
+          "peak_rss": 232976384,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 14.576947699999891,
+          "cpu_s": 14.4375,
+          "map_s": 14.03103689999989,
+          "merge_s": 0.5218982999999753,
+          "peak_rss": 233332736,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 14.706384699999944,
+          "cpu_s": 14.34375,
+          "map_s": 14.156631999999718,
+          "merge_s": 0.5203319000002011,
+          "peak_rss": 232878080,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:threads:1": {
+      "build": "gil",
+      "executor": "threads",
+      "workers": 1,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 14.652189400000225,
+          "cpu_s": 14.375,
+          "map_s": 13.906823500000428,
+          "merge_s": 0.7164772999999514,
+          "peak_rss": 251101184,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 14.707344400000238,
+          "cpu_s": 14.53125,
+          "map_s": 13.956505499999821,
+          "merge_s": 0.7211710000001403,
+          "peak_rss": 251027456,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 14.908055100000183,
+          "cpu_s": 14.734375,
+          "map_s": 14.158773099999962,
+          "merge_s": 0.7183131000001595,
+          "peak_rss": 250781696,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:threads:2": {
+      "build": "gil",
+      "executor": "threads",
+      "workers": 2,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 14.65702710000005,
+          "cpu_s": 16.359375,
+          "map_s": 13.592024600000059,
+          "merge_s": 1.0233150999997633,
+          "peak_rss": 266567680,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 14.383206699999846,
+          "cpu_s": 16.3125,
+          "map_s": 13.351491700000224,
+          "merge_s": 0.9914592999998604,
+          "peak_rss": 265646080,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 14.317331199999899,
+          "cpu_s": 16.25,
+          "map_s": 13.268095500000072,
+          "merge_s": 1.003552000000127,
+          "peak_rss": 266383360,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:threads:4": {
+      "build": "gil",
+      "executor": "threads",
+      "workers": 4,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 14.34258250000039,
+          "cpu_s": 17.765625,
+          "map_s": 13.110983799999303,
+          "merge_s": 1.1802740000002814,
+          "peak_rss": 285822976,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 14.368096700000024,
+          "cpu_s": 18.296875,
+          "map_s": 13.099228500000208,
+          "merge_s": 1.2159499999997934,
+          "peak_rss": 286113792,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 14.459765900000093,
+          "cpu_s": 18.453125,
+          "map_s": 13.22884729999987,
+          "merge_s": 1.1806552999996711,
+          "peak_rss": 286343168,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:threads:8": {
+      "build": "gil",
+      "executor": "threads",
+      "workers": 8,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 14.796424399999523,
+          "cpu_s": 18.296875,
+          "map_s": 13.279903900000136,
+          "merge_s": 1.45502100000067,
+          "peak_rss": 313532416,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 14.866357599999901,
+          "cpu_s": 19.296875,
+          "map_s": 13.386963800000558,
+          "merge_s": 1.4183445999997275,
+          "peak_rss": 313765888,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 14.822573600000396,
+          "cpu_s": 19.328125,
+          "map_s": 13.341555699999844,
+          "merge_s": 1.4189647000002878,
+          "peak_rss": 313352192,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:threads:12": {
+      "build": "gil",
+      "executor": "threads",
+      "workers": 12,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 15.01692809999986,
+          "cpu_s": 19.734375,
+          "map_s": 13.572642199999791,
+          "merge_s": 1.3740239999997357,
+          "peak_rss": 330551296,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 15.109788599999774,
+          "cpu_s": 20.0625,
+          "map_s": 13.641765399999713,
+          "merge_s": 1.3996573000003991,
+          "peak_rss": 330334208,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 15.103747999999541,
+          "cpu_s": 19.828125,
+          "map_s": 13.64846149999994,
+          "merge_s": 1.384550499999932,
+          "peak_rss": 330534912,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:processes:1": {
+      "build": "gil",
+      "executor": "processes",
+      "workers": 1,
+      "runs": [
+        {
+          "executor": "processes",
+          "workers": 1,
+          "wall_s": 16.454616799999712,
+          "cpu_s": 16.171875,
+          "map_s": 15.39776239999992,
+          "merge_s": 1.0259482999999818,
+          "peak_rss": 258863104,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "processes",
+          "workers": 1,
+          "wall_s": 16.452314699999988,
+          "cpu_s": 15.984375,
+          "map_s": 15.383866999999555,
+          "merge_s": 1.0367021000001841,
+          "peak_rss": 259063808,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "processes",
+          "workers": 1,
+          "wall_s": 16.547632499999963,
+          "cpu_s": 16.046875,
+          "map_s": 15.457308200000625,
+          "merge_s": 1.0598590999998123,
+          "peak_rss": 258842624,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:processes:2": {
+      "build": "gil",
+      "executor": "processes",
+      "workers": 2,
+      "runs": [
+        {
+          "executor": "processes",
+          "workers": 2,
+          "wall_s": 10.4860364999995,
+          "cpu_s": 18.8125,
+          "map_s": 9.078133400000297,
+          "merge_s": 1.3676746000001003,
+          "peak_rss": 272232448,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "processes",
+          "workers": 2,
+          "wall_s": 10.546895700000277,
+          "cpu_s": 18.6875,
+          "map_s": 9.127296199999364,
+          "merge_s": 1.377124200000253,
+          "peak_rss": 272224256,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "processes",
+          "workers": 2,
+          "wall_s": 10.396987799999806,
+          "cpu_s": 18.8125,
+          "map_s": 9.01074620000054,
+          "merge_s": 1.3447877999997218,
+          "peak_rss": 272379904,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:processes:4": {
+      "build": "gil",
+      "executor": "processes",
+      "workers": 4,
+      "runs": [
+        {
+          "executor": "processes",
+          "workers": 4,
+          "wall_s": 7.184609799999635,
+          "cpu_s": 21.46875,
+          "map_s": 5.5460972999999285,
+          "merge_s": 1.583524500000749,
+          "peak_rss": 290316288,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "processes",
+          "workers": 4,
+          "wall_s": 7.394291100000373,
+          "cpu_s": 21.375,
+          "map_s": 5.836494299999686,
+          "merge_s": 1.4982094000006327,
+          "peak_rss": 289726464,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "processes",
+          "workers": 4,
+          "wall_s": 7.138834200000019,
+          "cpu_s": 21.578125,
+          "map_s": 5.668743100000029,
+          "merge_s": 1.4183687000004284,
+          "peak_rss": 289964032,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:processes:8": {
+      "build": "gil",
+      "executor": "processes",
+      "workers": 8,
+      "runs": [
+        {
+          "executor": "processes",
+          "workers": 8,
+          "wall_s": 5.544624000000113,
+          "cpu_s": 25.796875,
+          "map_s": 3.744422300000224,
+          "merge_s": 1.7213733999997203,
+          "peak_rss": 318083072,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "processes",
+          "workers": 8,
+          "wall_s": 5.571896200000083,
+          "cpu_s": 26.296875,
+          "map_s": 3.785646999999699,
+          "merge_s": 1.7154029000002993,
+          "peak_rss": 318029824,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "processes",
+          "workers": 8,
+          "wall_s": 5.5419157000005725,
+          "cpu_s": 25.96875,
+          "map_s": 3.7874408999996376,
+          "merge_s": 1.6823292000008223,
+          "peak_rss": 317960192,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "gil:processes:12": {
+      "build": "gil",
+      "executor": "processes",
+      "workers": 12,
+      "runs": [
+        {
+          "executor": "processes",
+          "workers": 12,
+          "wall_s": 5.183862199999567,
+          "cpu_s": 30.953125,
+          "map_s": 3.5747113999996145,
+          "merge_s": 1.5334874999998647,
+          "peak_rss": 335220736,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "processes",
+          "workers": 12,
+          "wall_s": 5.520724500000142,
+          "cpu_s": 30.96875,
+          "map_s": 3.6939564000003884,
+          "merge_s": 1.743482199999562,
+          "peak_rss": 335536128,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        },
+        {
+          "executor": "processes",
+          "workers": 12,
+          "wall_s": 5.465709600000082,
+          "cpu_s": 31.140625,
+          "map_s": 3.6888379000001805,
+          "merge_s": 1.697357699999884,
+          "peak_rss": 335470592,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": true,
+          "python": "3.15.3"
+        }
+      ]
+    },
+    "ft:serial:1": {
+      "build": "ft",
+      "executor": "serial",
+      "workers": 1,
+      "runs": [
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 20.19213839999975,
+          "cpu_s": 19.78125,
+          "map_s": 19.6292753000007,
+          "merge_s": 0.5375455999992482,
+          "peak_rss": 234430464,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 19.55382819999977,
+          "cpu_s": 19.171875,
+          "map_s": 18.98518839999997,
+          "merge_s": 0.5419729999994161,
+          "peak_rss": 233414656,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "serial",
+          "workers": 1,
+          "wall_s": 19.601220900000044,
+          "cpu_s": 19.28125,
+          "map_s": 19.04181779999999,
+          "merge_s": 0.5339575000007244,
+          "peak_rss": 233443328,
+          "chunks": 1,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    },
+    "ft:threads:1": {
+      "build": "ft",
+      "executor": "threads",
+      "workers": 1,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 19.905475399999887,
+          "cpu_s": 19.625,
+          "map_s": 19.039862399999947,
+          "merge_s": 0.8307285999999294,
+          "peak_rss": 251723776,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 19.901612300000124,
+          "cpu_s": 19.625,
+          "map_s": 19.064033200000267,
+          "merge_s": 0.8037085999994815,
+          "peak_rss": 252006400,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "threads",
+          "workers": 1,
+          "wall_s": 20.09207509999942,
+          "cpu_s": 19.734375,
+          "map_s": 19.212435200000073,
+          "merge_s": 0.8439867000006416,
+          "peak_rss": 252059648,
+          "chunks": 2,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    },
+    "ft:threads:2": {
+      "build": "ft",
+      "executor": "threads",
+      "workers": 2,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 12.406440500000826,
+          "cpu_s": 23.078125,
+          "map_s": 11.394374700000299,
+          "merge_s": 0.9670168000002377,
+          "peak_rss": 269594624,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 12.445461100000102,
+          "cpu_s": 23.15625,
+          "map_s": 11.41103800000019,
+          "merge_s": 0.989201200000025,
+          "peak_rss": 269488128,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "threads",
+          "workers": 2,
+          "wall_s": 12.713121300000239,
+          "cpu_s": 23.625,
+          "map_s": 11.681214199999886,
+          "merge_s": 0.9872716999998374,
+          "peak_rss": 269475840,
+          "chunks": 4,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    },
+    "ft:threads:4": {
+      "build": "ft",
+      "executor": "threads",
+      "workers": 4,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 8.385652099999788,
+          "cpu_s": 26.46875,
+          "map_s": 7.12933350000003,
+          "merge_s": 1.2000041000001147,
+          "peak_rss": 296652800,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 8.390106100000594,
+          "cpu_s": 26.421875,
+          "map_s": 7.142217800000253,
+          "merge_s": 1.1902509000001373,
+          "peak_rss": 294608896,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "threads",
+          "workers": 4,
+          "wall_s": 8.370777799999814,
+          "cpu_s": 26.296875,
+          "map_s": 7.116798000000017,
+          "merge_s": 1.1956514000003153,
+          "peak_rss": 295514112,
+          "chunks": 8,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    },
+    "ft:threads:8": {
+      "build": "ft",
+      "executor": "threads",
+      "workers": 8,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 6.124239000000671,
+          "cpu_s": 29.796875,
+          "map_s": 4.5738609,
+          "merge_s": 1.473717700000634,
+          "peak_rss": 324042752,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 6.052177399999891,
+          "cpu_s": 29.703125,
+          "map_s": 4.519905999999537,
+          "merge_s": 1.4581526000001759,
+          "peak_rss": 324243456,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "threads",
+          "workers": 8,
+          "wall_s": 5.972255900000164,
+          "cpu_s": 28.84375,
+          "map_s": 4.428990299999896,
+          "merge_s": 1.4692064000000755,
+          "peak_rss": 324251648,
+          "chunks": 16,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    },
+    "ft:threads:12": {
+      "build": "ft",
+      "executor": "threads",
+      "workers": 12,
+      "runs": [
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 6.019308200000523,
+          "cpu_s": 34.140625,
+          "map_s": 4.106121700000585,
+          "merge_s": 1.8250363999995898,
+          "peak_rss": 348725248,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t",
+          "sha256": "981736619f6d6566af524b95894a212a43f9760d16af4f35e90016e60db09641"
+        },
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 17.896824999999808,
+          "cpu_s": 85.125,
+          "map_s": 16.296228600000177,
+          "merge_s": 1.5199425000000701,
+          "peak_rss": 350343168,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        },
+        {
+          "executor": "threads",
+          "workers": 12,
+          "wall_s": 18.53454529999999,
+          "cpu_s": 86.828125,
+          "map_s": 16.922291400000177,
+          "merge_s": 1.5338517999998658,
+          "peak_rss": 349229056,
+          "chunks": 24,
+          "docs": 18773,
+          "terms": 191654,
+          "gil_enabled": false,
+          "python": "3.13.18t"
+        }
+      ]
+    }
+  },
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "logical_cpus": 12,
+    "physical_cores": 6,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.15.3"
+  },
+  "io": {
+    "files": 18846,
+    "runs": {
+      "1": [
+        3.640832300000511,
+        3.7238280999999915,
+        3.367590600000767
+      ],
+      "2": [
+        2.257348699999966,
+        2.277920499999709,
+        2.2937323000005563
+      ],
+      "4": [
+        1.7024295000001075,
+        1.6759156999996776,
+        1.6637692999993305
+      ],
+      "8": [
+        1.4222239999999147,
+        1.4032457000002978,
+        1.3995825000001787
+      ],
+      "12": [
+        1.3211443999998664,
+        1.4309935000001133,
+        1.3756572000002052
+      ]
+    }
+  }
+}

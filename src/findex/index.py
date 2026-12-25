@@ -282,6 +282,25 @@ def make_title(text: str, path: Path) -> str:
     return (first or path.name)[:100]
 
 
+def count_tokens(
+    text: str, positions: bool = False
+) -> tuple[Counter[str], dict[str, list[int]] | None, int]:
+    """One document -> (term counts, term positions or None, number of tokens).
+
+    Shared by build_index (lab 02) and build_partial (lab 05), so both build
+    exactly the same postings.
+    """
+    counts: Counter[str] = Counter()
+    where: defaultdict[str, list[int]] | None = defaultdict(list) if positions else None
+    length = 0
+    for pos, token in enumerate(tokenize(text)):
+        counts[token] += 1
+        if where is not None:
+            where[token].append(pos)
+        length = pos + 1
+    return counts, where, length
+
+
 @timed
 def build_index(
     docs: Iterable[Document],
@@ -310,16 +329,7 @@ def build_index(
     doc_meta: dict[int, DocMeta] = {}
 
     for doc_id, doc in enumerate(docs):
-        counts: Counter[str] = Counter()
-        where: defaultdict[str, list[int]] | None = (
-            defaultdict(list) if positions else None
-        )
-        length = 0
-        for pos, token in enumerate(tokenize(doc.text)):
-            counts[token] += 1
-            if where is not None:
-                where[token].append(pos)
-            length = pos + 1
+        counts, where, length = count_tokens(doc.text, positions)
 
         # flush this document's counter into the index
         for term, tf in counts.items():

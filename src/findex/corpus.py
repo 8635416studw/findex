@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,27 +65,43 @@ def _read_jsonl(path: Path) -> Iterator[Document]:
         log.warning("stop reading %s: not valid %s (%s)", path, ENCODING, exc.reason)
 
 
+def iter_paths(root: Path) -> Iterator[Path]:
+    """Yield the corpus files under `root` in the order they are indexed.
+
+    Lab 05: the parallel build splits THIS list of paths into chunks, so the
+    order here decides the doc_ids, exactly as in iter_documents.
+    """
+    root = Path(root)
+    if root.is_file():
+        yield root
+        return
+    if not root.is_dir():
+        raise FileNotFoundError(f"corpus not found: {root}")
+    # rglob is lazy too: paths are discovered as we go, not collected up front.
+    for path in root.rglob("*"):
+        if path.suffix in (".txt", ".jsonl") and path.is_file():
+            yield path
+
+
+def documents_from_paths(
+    paths: Iterable[Path], root: Path | None = None
+) -> Iterator[Document]:
+    """Read the given files one at a time (.jsonl -> many documents each).
+
+    `root` only shapes Document.doc_id (path relative to it); without a root
+    the file name is used. The index never looks at doc_id.
+    """
+    for path in paths:
+        if path.suffix == ".jsonl":
+            yield from _read_jsonl(path)
+        else:
+            yield from _read_txt(path, path if root is None else root)
+
+
 def iter_documents(root: Path) -> Iterator[Document]:
     """Yield documents one by one from `root` (a directory or a single file)."""
     root = Path(root)
-    if root.is_file():
-        if root.suffix == ".jsonl":
-            yield from _read_jsonl(root)
-        else:
-            yield from _read_txt(root, root)
-        return
-
-    if not root.is_dir():
-        raise FileNotFoundError(f"corpus not found: {root}")
-
-    # rglob is lazy too: paths are discovered as we go, not collected up front.
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        if path.suffix == ".txt":
-            yield from _read_txt(path, root)
-        elif path.suffix == ".jsonl":
-            yield from _read_jsonl(path)
+    yield from documents_from_paths(iter_paths(root), root)
 
 
 def count_files(root: Path) -> int | None:

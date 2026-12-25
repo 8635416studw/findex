@@ -494,3 +494,138 @@ it with `uv run pytest -m "not slow"`.
 `.github/workflows/ci.yml` runs on every push and pull request: `uv sync`,
 `ruff check`, `ruff format --check`, `pyright` (strict) and `pytest` with
 coverage. The badge at the top of this README shows the result.
+
+<!-- LAB5:START -->
+## Lab 05: Concurrency and the GIL
+
+### What I built
+
+- `build_index` is split into **`build_partial(doc_paths)`** (map) and **`merge(partials)`** (reduce), in `src/findex/parallel.py`. Workers get file *paths*, not documents, and send back compact `array('I')` postings. Each chunk gets its doc_id range up front; files skipped for bad UTF-8 leave holes that `merge` closes.
+- **`findex index --workers N --executor {serial,threads,processes}`**: the same `build_partial` + `merge` under a plain loop, a `ThreadPoolExecutor` or a `ProcessPoolExecutor` (start method `spawn`, launch code behind `if __name__ == "__main__":`).
+- A failing worker fails the whole build with `IndexBuildError`; its original traceback is printed (it travels back from the worker process), chunks not started yet are cancelled, nothing hangs.
+- Tests (`tests/test_parallel.py`): serial, threads and processes write **byte-identical** index files, identical to the lab 04 `build_index`, also with a badly encoded file and a `.jsonl` file in the corpus; worker crashes; progress; the CLI.
+- `--executor processes` is the default: it won on this machine (2.7x with 12 workers).
+
+```sh
+uv run findex index data/20news --out index.bin                  # processes, one per CPU
+uv run findex index data/20news --out index.bin --executor threads -w 4
+uv run python scripts/bench_lab05.py run --corpus data/20news --runs 3
+uv run --no-project --python 3.13 --with matplotlib python scripts/plot_lab05.py
+uv run python scripts/add_lab05_readme.py   # writes this section
+```
+
+### Machine and method
+
+- CPU: **AMD Ryzen 5 5600H with Radeon Graphics**, 12 logical CPUs, 6 physical cores; Windows-11-10.0.26300-SP0
+- Python: 3.15.3 (GIL) and free-threaded 3.13.18t (no GIL)
+- Corpus: 20 Newsgroups, 18,846 files, 18,773 documents indexed (positions off).
+- Every cell was measured **3 times**, each run in a fresh process (so peak RSS is per run); the table shows the **median** wall time and its min-max spread. One warm-up build first fills the OS file cache.
+- Wall = clock time of `build_parallel` (map + merge). CPU = CPU time of the parent (all its threads) plus the CPU of every worker process (start-up and imports included). Peak RSS = the parent process. Merge = the serial merge alone. Speedup = serial wall / wall, on the same interpreter.
+- Workers: 1, 2, 4, 8 and `os.cpu_count()`. Threads/processes split the files into 2 chunks per worker.
+
+### Results
+
+| Python | Executor | Workers | Wall (s, median) | Wall min-max | CPU (s) | Peak RSS (MiB) | Merge (s) | Speedup |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 3.15.3 (GIL) | serial | 1 | 14.58 | 14.03-14.71 | 14.34 | 222 | 0.52 | 1.00x |
+| 3.15.3 (GIL) | threads | 1 | 14.71 | 14.65-14.91 | 14.53 | 239 | 0.72 | 0.99x |
+| 3.15.3 (GIL) | threads | 2 | 14.38 | 14.32-14.66 | 16.31 | 254 | 1.00 | 1.01x |
+| 3.15.3 (GIL) | threads | 4 | 14.37 | 14.34-14.46 | 18.30 | 273 | 1.18 | 1.01x |
+| 3.15.3 (GIL) | threads | 8 | 14.82 | 14.80-14.87 | 19.30 | 299 | 1.42 | 0.98x |
+| 3.15.3 (GIL) | threads | 12 | 15.10 | 15.02-15.11 | 19.83 | 315 | 1.38 | 0.97x |
+| 3.15.3 (GIL) | processes | 1 | 16.45 | 16.45-16.55 | 16.05 | 247 | 1.04 | 0.89x |
+| 3.15.3 (GIL) | processes | 2 | 10.49 | 10.40-10.55 | 18.81 | 260 | 1.37 | 1.39x |
+| 3.15.3 (GIL) | processes | 4 | 7.18 | 7.14-7.39 | 21.47 | 277 | 1.50 | 2.03x |
+| 3.15.3 (GIL) | processes | 8 | 5.54 | 5.54-5.57 | 25.97 | 303 | 1.72 | 2.63x |
+| 3.15.3 (GIL) | processes | 12 | 5.47 | 5.18-5.52 | 30.97 | 320 | 1.70 | 2.67x |
+| 3.13.18t (no GIL) | serial | 1 | 19.60 | 19.55-20.19 | 19.28 | 223 | 0.54 | 1.00x |
+| 3.13.18t (no GIL) | threads | 1 | 19.91 | 19.90-20.09 | 19.62 | 240 | 0.83 | 0.98x |
+| 3.13.18t (no GIL) | threads | 2 | 12.45 | 12.41-12.71 | 23.16 | 257 | 0.99 | 1.57x |
+| 3.13.18t (no GIL) | threads | 4 | 8.39 | 8.37-8.39 | 26.42 | 282 | 1.20 | 2.34x |
+| 3.13.18t (no GIL) | threads | 8 | 6.05 | 5.97-6.12 | 29.70 | 309 | 1.47 | 3.24x |
+| 3.13.18t (no GIL) | threads | 12 | 17.90 | 6.02-18.53 | 85.12 | 333 | 1.53 | 1.10x |
+
+All 17 configurations produced the same index file (sha256 `981736619f6d6566...`).
+
+![Speedup vs workers](docs/lab05/speedup.png)
+
+I/O counter-benchmark: reading all 18,846 files as bytes (no parsing) with a thread pool.
+
+| Threads | Wall (s, median) | Speedup |
+|---:|---:|---:|
+| 1 | 3.64 | 1.00x |
+| 2 | 2.28 | 1.60x |
+| 4 | 1.68 | 2.17x |
+| 8 | 1.40 | 2.59x |
+| 12 | 1.38 | 2.65x |
+
+### Prove-it experiments
+
+CPU-bound `crunch()` (pure Python loop), seconds:
+
+| | GIL build | 3.13t (no GIL) |
+|---|---:|---:|
+| 1 call | 0.57 | 0.63 |
+| 2 calls, one after the other | 1.14 | 1.28 |
+| 2 calls in 2 threads | 1.11 | 0.84 |
+| 2 calls in 2 processes (incl. start-up) | 0.98 | 1.34 |
+
+Lost updates: 4 threads x 250,000 increments = 1,000,000 expected (switch interval lowered to 1 microsecond):
+
+| Shared update | lost, GIL build | lost, 3.13t (no GIL) |
+|---|---:|---:|
+| `int += 1` | 0 | 742,381 |
+| `int += 1 with Lock` | 0 | 0 |
+| `read, call, write` | 540,286 | 732,214 |
+| `read, call, write with Lock` | 0 | 0 |
+| `Counter[w] += 1` | 0 | 706,833 |
+| `Counter[w] += 1 with Lock` | 0 | 0 |
+
+Switch interval (2 threads running `crunch`, GIL build; default `sys.getswitchinterval()` = 0.005): 0.1 s -> 1.12 s, 0.005 s -> 1.11 s, 0.0001 s -> 1.34 s, 1e-06 s -> 1.36 s.
+
+A lambda sent to a `ProcessPoolExecutor`: `PicklingError: Can't pickle local object <function lambda_to_process.<locals>.<lambda> at 0x000001DACBC61640>`.
+
+Bytecode of `counter += 1` (`dis`, GIL build):
+
+```
+249           RESUME                   0
+
+251           LOAD_GLOBAL              0 (counter)
+              LOAD_SMALL_INT           1
+              BINARY_OP               13 (+=)
+              STORE_GLOBAL             0 (counter)
+              LOAD_COMMON_CONSTANT     7 (None)
+              RETURN_VALUE
+```
+
+### Why: the GIL, processes, pickling and Amdahl
+
+**What the GIL is.** CPython frees an object as soon as its reference count drops to zero, and those counts are changed all the time by every line of Python. The Global Interpreter Lock makes that safe: only the thread holding it runs Python bytecode; the others wait and the lock is handed over every switch interval (5 ms) or when a thread blocks on I/O. The GIL protects the interpreter's own data (reference counts, dicts, lists), **not my invariants**: `counter += 1` is four bytecodes (load, add, store, see `dis` above), and a switch between the load and the store loses an update.
+
+**Why threads did not speed up indexing at all.** Indexing is CPU-bound: reading a file takes microseconds, tokenizing and counting take almost all the time, and all of that is Python bytecode. With the GIL only one thread runs it at a time, so 12 threads did the same work one after another: the best threaded run reached **1.01x** (4 threads), and 12 threads were slower than serial (15.10 s vs 14.58 s) because of GIL hand-overs and a merge with more chunks. CPU time stays close to wall time (19.83 s vs 15.10 s): never more than one core busy.
+
+**Why processes sped it up, and what that cost.** Each worker process has its own interpreter and its own GIL, so tokenizing really runs on several cores: **2.67x with 12 workers** (5.47 s instead of 14.58 s). The bill: CPU time went from 14.34 s to 30.97 s (+16.62 s), spent on starting 12 interpreters with `spawn` and importing findex in each, pickling every partial index back to the parent, and the bigger merge. Peak RSS of the parent rose from 222 MiB to 320 MiB because it holds all the partials and the merged index at the same time.
+
+**Pickling.** Everything crossing to a process is pickled. That is why the worker function is a module-level `def` (a lambda fails, see above: pickle stores functions by their importable name), why workers get paths (a few bytes each) instead of document texts (the whole corpus), and why they return `array('I')` postings (4 bytes per number) instead of objects.
+
+**Amdahl's law.** speedup(N) = 1 / ((1 - p) + p / N), where p is the part that runs in parallel. The merge always runs in one thread: 0.52 s = 4% of the serial build. With 12 workers it took 1.70 s (31% of that run), because more chunks mean more lists to join. Counting that merge as the serial part (12% of the serial time), the speedup can never pass **8.6x**, however many cores. Process start-up is another serial piece, which is why the curve bends away from the ideal line.
+
+**What changed on 3.13t.** `sys._is_gil_enabled()` returned **False** in every free-threaded run. One thread is 34% slower than on the normal build (19.60 s vs 14.58 s: 3.13t turns off the specializing interpreter and uses biased, partly atomic reference counting). Threads scaled: **3.24x with 8 threads**. CPU time now grows past wall time (29.70 s CPU in 6.05 s), so several cores really run Python at once, in one process, without pickling and without copies of the data.
+
+**Races.** Without the GIL the plain `counter += 1` lost 742,381 updates (normal build: 0) and `Counter[word] += 1` lost 706,833. A `threading.Lock` around the update fixed every case (0 lost) at the price of speed. The normal build hides most of these races only because it rarely switches in the middle of `+=`; the read-call-write version (a function call between reading and writing) lost 540,286 updates even with the GIL. The index build itself has **no shared mutable state**: every worker fills its own `PartialIndex`, only the main thread merges, so nothing needed a lock and all executors give the same bytes.
+
+**I/O vs CPU.** Reading files is different: while a thread waits for the disk or the OS it releases the GIL, so other threads run. Reading every file got **2.6x** faster with 12 threads, the same machine where threads did nothing for tokenizing. Threads for waiting, processes (or 3.13t) for computing.
+
+### Reflection
+
+1. *What does the GIL lock?* The right to run bytecode in one interpreter. It exists so reference counting and built-in objects stay consistent without a lock on every object. It does not make multi-step updates of my data atomic.
+2. *Why were 12 threads no faster than serial?* CPU-bound pure Python: they took turns on one GIL.
+3. *8 s wall but 45 s CPU in a process run?* Several cores busy at once, plus start-up of every interpreter, imports, pickling and unpickling (here: 30.97 s CPU in 5.47 s wall).
+4. *Why module-level functions?* Pickle sends a function as its module + name and the worker imports it; a lambda or nested function has no importable name.
+5. *fork vs spawn?* fork copies the parent process (fast, but copies locks and threads in whatever state they are); spawn starts a fresh interpreter that imports the main module again, so without the `__main__` guard each worker would start workers itself.
+6. *Amdahl with a 15% merge?* max speedup = 1 / 0.15 = 6.7x. Mine: 12% -> 8.6x.
+7. *Why can 3.13t expose hidden bugs?* Threads really run at the same time, so a read-modify-write that the GIL rarely interrupted now interleaves all the time.
+8. *Where does `counter += 1` lose an update?* Between `LOAD_GLOBAL counter` and `STORE_GLOBAL counter`: another thread stores its value in between and this store overwrites it.
+9. *Threads / processes / neither?* Threads: many file reads or downloads (I/O). Processes: tokenizing and indexing (CPU). Neither: thousands of network requests, which asyncio handles in one thread (lab 06).
+
+<!-- LAB5:END -->

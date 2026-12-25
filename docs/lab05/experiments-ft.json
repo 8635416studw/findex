@@ -1,0 +1,58 @@
+{
+  "python": "3.13.18t",
+  "gil_enabled": false,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu": {
+    "single_s": 0.6336648999995305,
+    "serial_2_s": 1.27533879999919,
+    "threads_2_s": 0.8379558999995425,
+    "processes_2_s": 1.343767399999706
+  },
+  "races": {
+    "threads": 4,
+    "per_thread": 250000,
+    "expected": 1000000,
+    "int += 1": {
+      "got": 257619,
+      "lost": 742381,
+      "seconds": 0.1322783999994499
+    },
+    "int += 1 with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.61005970000042
+    },
+    "read, call, write": {
+      "got": 267786,
+      "lost": 732214,
+      "seconds": 0.178794100000232
+    },
+    "read, call, write with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 0.8397773999995479
+    },
+    "Counter[w] += 1": {
+      "got": 293167,
+      "lost": 706833,
+      "seconds": 0.320488800000021
+    },
+    "Counter[w] += 1 with Lock": {
+      "got": 1000000,
+      "lost": 0,
+      "seconds": 1.2162106999994649
+    }
+  },
+  "switch_interval": {
+    "default_interval_s": 0.005,
+    "0.1": 0.8935362000001987,
+    "0.005": 0.8850609999999506,
+    "0.0001": 0.9835545999994793,
+    "1e-06": 0.8830199000003631
+  },
+  "lambda": {
+    "error": "AttributeError",
+    "message": "Can't get local object 'lambda_to_process.<locals>.<lambda>'"
+  },
+  "dis": "249           RESUME                   0\n\n251           LOAD_GLOBAL              0 (counter)\n              LOAD_CONST               1 (1)\n              BINARY_OP               13 (+=)\n              STORE_GLOBAL             0 (counter)\n              RETURN_CONST             0 (None)\n"
+}
