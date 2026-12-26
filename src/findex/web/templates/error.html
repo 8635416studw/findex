@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ message }} | findex{% endblock %}
+{% block main %}
+    <div class="notice">
+      <h1>{{ message }}</h1>
+      {% if request_id %}
+      <p>The details are in the server log under the id <strong>{{ request_id }}</strong>.
+        Searching again usually works.</p>
+      {% else %}
+      <p><a href="/">Start a new search</a>.</p>
+      {% endif %}
+    </div>
+{% endblock %}

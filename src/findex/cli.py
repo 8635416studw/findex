@@ -4,6 +4,7 @@
     findex search index.bin '"space shuttle" launch'    # rich table
     findex search index.bin "nasa" --json > hits.jsonl  # JSON lines on stdout
     findex stats index.bin
+    findex serve --port 8000 --workers 1                # lab 07: API + web page
     findex -v search ...    # INFO logs (timings, cache)  -> stderr
     findex -vv search ...   # DEBUG logs                  -> stderr
 
@@ -23,6 +24,7 @@ import asyncio
 import heapq
 import json
 import logging
+import os
 import pickle
 import traceback
 from enum import StrEnum
@@ -479,6 +481,63 @@ def stats_command(
         for rank, (term, count) in enumerate(best, start=1):
             terms.add_row(str(rank), Text(term), f"{count:,}")
         console.print(terms)
+
+
+# ---------------- findex serve (lab 07) ----------------
+
+
+@app.command("serve")
+def serve_command(
+    port: Annotated[
+        int | None,
+        typer.Option(
+            "--port", min=1, max=65535, help="Port (default: $PORT, else 8000)."
+        ),
+    ] = None,
+    workers: Annotated[
+        int, typer.Option("--workers", min=1, help="Server processes.")
+    ] = 1,
+    host: Annotated[
+        str, typer.Option("--host", help="0.0.0.0 = reachable from other machines.")
+    ] = "127.0.0.1",
+    index_path: Annotated[
+        Path | None,
+        typer.Option("--index", help="Index file (default: $INDEX_PATH)."),
+    ] = None,
+) -> None:
+    """Serve the search API and the web page (settings: see .env.example)."""
+    # imported here: the other commands should not wait for the web framework
+    import uvicorn
+    from pydantic import ValidationError
+
+    from findex.web.logs import log_config
+    from findex.web.settings import get_settings
+
+    if index_path is not None:
+        # through the environment, because every worker process reads it again
+        os.environ["INDEX_PATH"] = str(index_path)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+    except ValidationError as exc:
+        problems = [
+            f"{'.'.join(map(str, e['loc'])).upper()}: {e['msg']}" for e in exc.errors()
+        ]
+        fail("bad configuration: " + "; ".join(problems))
+    # with several workers a missing file would be found by each of them, and
+    # the supervisor would restart them forever; one clear line is better
+    if not settings.index_path.is_file():
+        fail(f"index file not found: {settings.index_path} (INDEX_PATH)")
+
+    uvicorn.run(
+        "findex.web:app",
+        host=host,
+        port=port or settings.port,
+        workers=workers,
+        log_config=log_config(settings.log_level),
+        access_log=False,  # findex.web writes its own line, with the request id
+        timeout_graceful_shutdown=10,
+    )
 
 
 if __name__ == "__main__":

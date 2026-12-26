@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ q }} | findex{% endblock %}
+{% block main %}
+    <div class="notice">
+      <h1>This query cannot be read: {{ reason }}</h1>
+      <p>OR and NOT need a word on their right side, and every bracket needs its
+        pair. Lowercase “or” and “not” are searched as ordinary words.</p>
+    </div>
+{% endblock %}

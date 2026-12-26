@@ -6,13 +6,20 @@ next test would then get a broken index. Tests that need to mutate something
 build their own copy with tmp_path.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from findex.corpus import iter_documents
 from findex.index import Index, build_index
 from findex.store import save
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
 
 CORPUS: dict[str, str] = {
     "sci.space/1.txt": (
@@ -54,3 +61,33 @@ def index_file(small_index: Index, tmp_path_factory: pytest.TempPathFactory) -> 
     path = tmp_path_factory.mktemp("index") / "index.bin"
     save(small_index, path)
     return path
+
+
+# ---------------- lab 07: the web app ----------------
+
+
+@pytest.fixture
+def web_app(small_index: Index) -> FastAPI:
+    """The real app with the tiny index injected instead of an index file.
+
+    TestClient(app) without a `with` block does not run the lifespan, so
+    nothing is loaded from disk and INDEX_PATH does not have to exist.
+    """
+    from findex.web import create_app
+    from findex.web.deps import get_index
+    from findex.web.settings import Settings, get_settings
+
+    settings = Settings(
+        index_path=Path("not-used.bin"), corpus_name="test posts", _env_file=None
+    )
+    app = create_app()
+    app.dependency_overrides[get_index] = lambda: small_index
+    app.dependency_overrides[get_settings] = lambda: settings
+    return app
+
+
+@pytest.fixture
+def client(web_app: FastAPI) -> TestClient:
+    from fastapi.testclient import TestClient
+
+    return TestClient(web_app)

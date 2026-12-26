@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies is needed; the rest would slow the build down
+# and could put local settings into an image layer.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!scripts/download_corpus.py
+**/__pycache__

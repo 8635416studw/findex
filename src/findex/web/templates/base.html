@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}findex{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="masthead">
+    <a class="wordmark" href="/"><mark>findex</mark></a>
+    {% block lead %}{% endblock %}
+    <form class="search" role="search" action="/" method="get">
+      <label class="unseen" for="q">Search query</label>
+      <input id="q" name="q" type="search" value="{{ q }}" maxlength="200" required
+             autocomplete="off" autocapitalize="off" spellcheck="false"
+             {% block autofocus %}{% endblock %}>
+      <button type="submit">Search</button>
+      <fieldset class="scorer">
+        <legend class="unseen">Ranking formula</legend>
+        <label><input type="radio" name="scorer" value="bm25"
+          {%- if scorer != "tfidf" %} checked{% endif %}> Rank by BM25</label>
+        <label><input type="radio" name="scorer" value="tfidf"
+          {%- if scorer == "tfidf" %} checked{% endif %}> Rank by TF-IDF</label>
+      </fieldset>
+    </form>
+  </header>
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+  <footer>
+    {% block footer_first %}{% endblock %}
+    <a href="/docs">API reference</a>
+    <a href="/stats">Index statistics</a>
+    <a href="https://github.com/8635416studw/findex">Source code</a>
+  </footer>
+</body>
+</html>

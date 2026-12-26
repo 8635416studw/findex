@@ -51,9 +51,12 @@ def _jsonl_text(path: Path, line_no: int) -> str:
 
 def make_snippet(text: str, terms: Iterable[str], width: int = WIDTH) -> str:
     """The snippet as one string, matches wrapped in **double stars**."""
-    return "".join(
-        f"**{s}**" if hit else s for s, hit in snippet_parts(text, terms, width)
-    )
+    return join_parts(snippet_parts(text, terms, width))
+
+
+def join_parts(parts: Iterable[tuple[str, bool]]) -> str:
+    """(piece, is_match) pairs -> one string with **double stars**."""
+    return "".join(f"**{piece}**" if hit else piece for piece, hit in parts)
 
 
 def snippet_parts(
@@ -105,6 +108,21 @@ def snippet_parts(
     if not parts[last][1]:
         parts[last] = (parts[last][0].rstrip(), False)
     return [(p, h) for p, h in parts[first : last + 1] if p]
+
+
+def highlight(text: str, terms: Iterable[str]) -> list[tuple[str, bool]]:
+    """The WHOLE text as (piece, is_match) pairs (lab 07: the document page)."""
+    wanted = set(terms)
+    shown = text if len(normalize(text)) == len(text) else normalize(text)
+    parts: list[tuple[str, bool]] = []
+    cursor = 0
+    for token, start, end in tokenize_with_offsets(text):
+        if token in wanted:
+            parts.append((shown[cursor:start], False))
+            parts.append((shown[start:end], True))
+            cursor = end
+    parts.append((shown[cursor:], False))
+    return [(piece, hit) for piece, hit in parts if piece]
 
 
 def _squash(s: str) -> str:

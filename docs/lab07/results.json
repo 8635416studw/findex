@@ -1,0 +1,89 @@
+{
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "logical_cpus": 12,
+    "physical_cores": 6,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.18"
+  },
+  "query": "space shuttle",
+  "burst": {
+    "requests": 20,
+    "rounds": 7,
+    "async def": {
+      "wall_s": 0.4812291000125697,
+      "search_median_s": 0.30493129999376833,
+      "search_max_s": 0.4345547999982955,
+      "health_median_s": 0.07702894999965793,
+      "health_max_s": 0.19073250000656117,
+      "health_answers": 6
+    },
+    "def, 40 threads": {
+      "wall_s": 0.49847679999948014,
+      "search_median_s": 0.43182870000600815,
+      "search_max_s": 0.45710610000242013,
+      "health_median_s": 0.05291229999420466,
+      "health_max_s": 0.0803682999976445,
+      "health_answers": 9
+    },
+    "def": {
+      "wall_s": 0.5309851999918465,
+      "search_median_s": 0.4681508499998017,
+      "search_max_s": 0.48048650000419,
+      "health_median_s": 0.010919449996436015,
+      "health_max_s": 0.08262370000011288,
+      "health_answers": 29
+    }
+  },
+  "load": {
+    "async def": {
+      "tool": "oha",
+      "requests": 755,
+      "not_200": 0,
+      "rps": 53.638564350032404,
+      "p50_ms": 940.0479,
+      "p95_ms": 1013.8149999999999,
+      "p99_ms": 1558.1429,
+      "seconds": 15,
+      "clients": 50,
+      "fresh_connections": true
+    },
+    "def": {
+      "tool": "oha",
+      "requests": 800,
+      "not_200": 0,
+      "rps": 56.62364326753009,
+      "p50_ms": 893.0552,
+      "p95_ms": 1193.1737,
+      "p99_ms": 1305.3802,
+      "seconds": 15,
+      "clients": 50,
+      "fresh_connections": true
+    },
+    "workers": {
+      "tool": "oha",
+      "requests": 3243,
+      "not_200": 0,
+      "rps": 219.2852588438068,
+      "p50_ms": 207.4737,
+      "p95_ms": 487.1887,
+      "p99_ms": 607.0916,
+      "seconds": 15,
+      "clients": 50,
+      "fresh_connections": true,
+      "workers": 4
+    }
+  },
+  "oha": "1.17.0",
+  "index": {
+    "documents": 18773,
+    "vocabulary": 191654,
+    "postings": 3012368,
+    "tokens": 5771516,
+    "average_document_length": 307.4,
+    "positions": true,
+    "index_size_bytes": 54555704,
+    "uptime_s": 8.6
+  },
+  "one_search_ms": 15.16
+}

@@ -1,0 +1,19 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec): the deployment
+# settings live in the repository. Configuration of the app itself is only in
+# environment variables; Render adds PORT.
+services:
+  - type: web
+    name: findex-8635416studw
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: INDEX_PATH
+        value: /app/index.bin
+      - key: LOG_LEVEL
+        value: INFO
+      - key: CORPUS_NAME
+        value: Usenet posts from 1993

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }} | findex{% endblock %}
+{% block main %}
+    <article>
+      <div class="post-head">
+        {% if q %}<p><a href="{{ search_url(q, scorer) }}">Back to the results for {{ q }}</a></p>{% endif %}
+        <h1>{{ doc.title }}</h1>
+        <dl>
+          {% if doc.group %}<div><dt>Group</dt><dd>{{ doc.group }}</dd></div>{% endif %}
+          {% for name, value in headers %}
+          <div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
+          {% endfor %}
+          <div><dt>Length</dt><dd>{{ "{:,}".format(doc.tokens) }} words</dd></div>
+        </dl>
+      </div>
+      {% if doc.text %}
+      <div class="printout">
+        {%- for line in lines -%}
+        <div{% if line.quoted %} class="quoted"{% endif %}>
+          {%- for piece, match in line.parts -%}
+            {%- if match %}<mark>{{ piece }}</mark>{% else %}{{ piece }}{% endif -%}
+          {%- endfor -%}
+        </div>
+        {%- endfor -%}
+      </div>
+      {% else %}
+      <p class="notice">The index knows this document, but its text is not on this server.</p>
+      {% endif %}
+    </article>
+{% endblock %}
+{% block footer_first %}<a href="/docs/{{ doc.doc_id }}">This document as JSON</a>{% endblock %}

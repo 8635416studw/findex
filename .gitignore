@@ -27,3 +27,6 @@ htmlcov/
 
 # Hypothesis example database
 .hypothesis/
+
+# Local settings (lab 07), see .env.example
+.env

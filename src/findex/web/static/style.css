@@ -1,0 +1,427 @@
+/* findex: Usenet posts from 1993, read the way they were printed then: on
+   "green bar" paper, with a highlighter in hand. The bars separate rows, the
+   yellow marks what was found. Everything else stays quiet. */
+
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --bar: #d9eedc;
+  --bar-edge: #9fcaa8;
+  --ink: #1f2a24;
+  --ink-soft: #4c5b52;
+  --link: #1a24c4;
+  --visited: #6a2a8c;
+  --marker: #ffee3d;
+  --margin: clamp(1.1rem, 7vw, 7rem);
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas,
+    "DejaVu Sans Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.5 var(--serif);
+  overflow-wrap: break-word;
+}
+
+main {
+  flex: 1;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:visited {
+  color: var(--visited);
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+mark {
+  background: linear-gradient(transparent 6%, var(--marker) 6% 94%, transparent 94%);
+  color: inherit;
+  margin: 0 -0.1em;
+  padding: 0 0.1em;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------------- masthead and search form ---------------- */
+
+.masthead {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem 1.75rem;
+  /* the form ends where the titles and snippets below it end */
+  max-width: calc(46rem + 2 * var(--margin));
+  padding: 1.5rem var(--margin) 1.25rem;
+}
+
+.wordmark {
+  color: var(--ink);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 2.75rem;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.wordmark:visited {
+  color: var(--ink);
+}
+
+.search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.search input[type="search"] {
+  width: 100%;
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 2px solid var(--ink);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.125rem var(--serif);
+  appearance: none;
+}
+
+.search button {
+  height: 2.75rem;
+  padding: 0 1.4rem;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 1.0625rem var(--serif);
+  cursor: pointer;
+}
+
+.search button:hover {
+  background: var(--link);
+  border-color: var(--link);
+}
+
+.scorer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.scorer input {
+  margin: 0 0.3rem 0 0;
+  accent-color: var(--link);
+}
+
+/* ---------------- green bars: one row, one bar ---------------- */
+
+.bands {
+  list-style: none;
+  border-top: 1px solid var(--bar-edge);
+  border-bottom: 1px solid var(--bar-edge);
+}
+
+.bands > :nth-child(odd) {
+  background: var(--bar);
+}
+
+/* ---------------- start page ---------------- */
+
+.home .masthead {
+  grid-template-columns: minmax(0, 46rem);
+  gap: 0;
+  padding-top: clamp(2rem, 9vh, 5.5rem);
+  padding-bottom: 3rem;
+}
+
+.home h1 {
+  margin: 0.25rem 0 1.5rem;
+  font-size: clamp(1.9rem, 5.2vw, 3.1rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.home .search input[type="search"],
+.home .search button {
+  height: 3.5rem;
+  font-size: 1.25rem;
+}
+
+.home main h2 {
+  padding: 0 var(--margin) 0.6rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.examples > div {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  gap: 0 1.5rem;
+  padding: 0.8rem var(--margin);
+}
+
+.examples dt {
+  font-weight: 600;
+}
+
+/* ---------------- results ---------------- */
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 46rem) 7rem;
+  gap: 0 1.5rem;
+  padding: 0.75rem var(--margin) 0.75rem;
+}
+
+.summary h1 {
+  grid-column: 1 / -1;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+.summary p {
+  color: var(--ink-soft);
+}
+
+.score-head {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.results li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 46rem) 7rem;
+  gap: 0 1.5rem;
+  padding: 1rem var(--margin) 1.1rem;
+}
+
+/* the rank hangs in the margin, so titles, snippets and form share one edge */
+.rank {
+  position: absolute;
+  left: 0;
+  width: calc(var(--margin) - 0.9rem);
+  padding-top: 1.05rem;
+  color: var(--ink-soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hit h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.snippet {
+  margin-top: 0.25rem;
+}
+
+.group {
+  margin-top: 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.score {
+  padding-top: 0.1rem;
+  text-align: right;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  /* the links have padding of their own: pull the row back to the text edge */
+  padding: 1.25rem var(--margin) 0 calc(var(--margin) - 0.6rem);
+}
+
+.pages a,
+.pages span {
+  min-width: 2.5rem;
+  padding: 0.35rem 0.6rem;
+  text-align: center;
+}
+
+.pages .here {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* a page link is a place to go, not a document that was read */
+.pages a:visited {
+  color: var(--link);
+}
+
+.notice {
+  max-width: calc(46rem + 2 * var(--margin));
+  padding: 1.5rem var(--margin) 2rem;
+}
+
+.notice h1 {
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+/* ---------------- one document, printed ---------------- */
+
+.post-head {
+  max-width: calc(52rem + 2 * var(--margin));
+  padding: 0.5rem var(--margin) 1.5rem;
+}
+
+.post-head h1 {
+  margin: 0.6rem 0 0.9rem;
+  font-size: clamp(1.5rem, 3.6vw, 2.1rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.post-head dl > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+}
+
+.post-head dt {
+  color: var(--ink-soft);
+}
+
+/* real green bar paper: three printed lines per bar, whatever they say */
+.printout {
+  --line: 1.5rem;
+  padding: var(--line) var(--margin);
+  border-top: 1px solid var(--bar-edge);
+  border-bottom: 1px solid var(--bar-edge);
+  background: repeating-linear-gradient(
+    var(--bar) 0 calc(3 * var(--line)),
+    var(--paper) calc(3 * var(--line)) calc(6 * var(--line))
+  );
+  font: 0.9375rem / var(--line) var(--mono);
+  tab-size: 8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.printout > div {
+  min-height: var(--line);
+}
+
+.quoted {
+  color: var(--ink-soft);
+}
+
+/* ---------------- footer ---------------- */
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.75rem;
+  padding: 2rem var(--margin) 2.25rem;
+  font-size: 0.9375rem;
+}
+
+footer a:visited {
+  color: var(--link);
+}
+
+/* ---------------- narrow screens ---------------- */
+
+@media (max-width: 44rem) {
+  .masthead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    padding-top: 1rem;
+  }
+
+  .home .masthead {
+    padding-top: 1.75rem;
+    padding-bottom: 2.25rem;
+  }
+
+  .search button {
+    padding: 0 1rem;
+  }
+
+  .examples > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .summary,
+  .results li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 1rem;
+  }
+
+  .rank {
+    display: none;
+  }
+
+  .hit h2 {
+    font-size: 1.125rem;
+  }
+
+  .score {
+    font-size: 1rem;
+  }
+
+  .post-head dl > div {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+
+  .printout {
+    --line: 1.375rem;
+    font-size: 0.8125rem;
+  }
+}

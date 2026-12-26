@@ -27,3 +27,27 @@ jobs:
 
       - name: Tests with coverage
         run: uv run pytest --cov=findex --cov-report=term
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image (a small index keeps CI fast)
+        run: docker build --build-arg INDEX_LIMIT=2000 -t findex .
+
+      - name: Run it, configured only by environment variables
+        run: |
+          docker run -d --name findex -e INDEX_PATH=/app/index.bin -p 8000:8000 findex
+          for _ in $(seq 60); do
+            curl -fs http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+          curl -fs http://127.0.0.1:8000/health
+          curl -fsS "http://127.0.0.1:8000/search?q=the&k=1" | tee answer.json
+          python3 -c "import json; assert json.load(open('answer.json'))['total'] > 0"
+          test "$(docker exec findex id -u)" != "0"
+
+      - name: Logs
+        if: always()
+        run: docker logs findex

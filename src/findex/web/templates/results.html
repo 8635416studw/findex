@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ q }} | findex{% endblock %}
+{% block main %}
+    {% set formula = "BM25" if scorer == "bm25" else "TF-IDF" %}
+    {% if not found.total %}
+    <div class="notice">
+      <h1>Nothing matches {{ q }}</h1>
+      <p>Every word has to appear in the text. Try fewer words, put OR between
+        them, or check the spelling.</p>
+    </div>
+    {% elif not found.hits %}
+    <div class="notice">
+      <h1>There is no page {{ found.page }}</h1>
+      <p>This search has {{ found.pages }} {{ "page" if found.pages == 1 else "pages" }}.
+        <a href="{{ search_url(q, scorer) }}">Go to the first one</a>.</p>
+    </div>
+    {% else %}
+    <div class="summary">
+      <h1>{{ "{:,}".format(found.total) }} {{ "match" if found.total == 1 else "matches" }}
+        for {{ q }}</h1>
+      <p>Page {{ found.page }} of {{ "{:,}".format(found.pages) }}, found in
+        {{ "%.0f"|format(found.took_ms) if found.took_ms >= 1 else "less than 1" }} ms</p>
+      <p class="score-head">{{ formula }} score</p>
+    </div>
+    <ol class="bands results" start="{{ found.first_rank }}">
+      {% for hit in found.hits %}
+      <li>
+        <span class="rank">{{ found.first_rank + loop.index0 }}</span>
+        <div class="hit">
+          <h2><a href="{{ doc_url(hit.doc_id, q) }}">{{ hit.title }}</a></h2>
+          <p class="snippet">
+            {%- for piece, match in hit.snippet -%}
+              {%- if match %}<mark>{{ piece }}</mark>{% else %}{{ piece }}{% endif -%}
+            {%- endfor -%}
+          </p>
+          {% if hit.group %}<p class="group">{{ hit.group }}</p>{% endif %}
+        </div>
+        <span class="score">{{ "%.2f"|format(hit.score) }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if found.pages > 1 %}
+    <nav class="pages" aria-label="Result pages">
+      {% if found.page > 1 %}
+      <a rel="prev" href="{{ search_url(q, scorer, found.page - 1) }}">Previous</a>
+      {% endif %}
+      {% for number in page_numbers(found.page, found.pages) %}
+        {% if number is none %}
+      <span class="gap">…</span>
+        {% elif number == found.page %}
+      <span class="here" aria-current="page">{{ number }}</span>
+        {% else %}
+      <a href="{{ search_url(q, scorer, number) }}">{{ number }}</a>
+        {% endif %}
+      {% endfor %}
+      {% if found.page < found.pages %}
+      <a rel="next" href="{{ search_url(q, scorer, found.page + 1) }}">Next</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+    {% endif %}
+{% endblock %}
+{% block footer_first %}<a href="{{ api_url(q, scorer, found.page) }}">These results as JSON</a>{% endblock %}

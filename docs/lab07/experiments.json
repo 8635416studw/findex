@@ -1,0 +1,45 @@
+{
+  "one_route": {
+    "status": 422,
+    "detail": {
+      "type": "int_parsing",
+      "loc": [
+        "query",
+        "k"
+      ],
+      "msg": "Input should be a valid integer, unable to parse string as an integer",
+      "input": "abc"
+    },
+    "docs_status": 200,
+    "docs_is_swagger": true
+  },
+  "coercion": {
+    "doc_id": "12",
+    "doc_id_type": "int",
+    "score": "0.9",
+    "score_type": "float",
+    "twelve": "int_parsing"
+  },
+  "sleep": {
+    "seconds": 2.0,
+    "async": 4.608524100010982,
+    "def": 2.0492334999871673
+  },
+  "missing_index": {
+    "findex serve": {
+      "exit_code": 1,
+      "seconds": 2.7435123000032036,
+      "said": [
+        "error: index file not found: no\\such.bin (INDEX_PATH)"
+      ]
+    },
+    "uvicorn": {
+      "exit_code": 3,
+      "seconds": 2.112472400011029,
+      "said": [
+        "FileNotFoundError: [Errno 2] No such file or directory: 'no\\\\such.bin'",
+        "ERROR:    Application startup failed. Exiting."
+      ]
+    }
+  }
+}
