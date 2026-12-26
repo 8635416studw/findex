@@ -109,8 +109,8 @@ def decision(res: Json) -> list[str]:
         f"again and again while they ran (median of {burst['rounds']} rounds):",
         "",
         f"| `/search` written as | All {n} answered after (ms) | Median search (ms) | "
-        "Slowest `/health` meanwhile (ms) | `/health` answers |",
-        "|---|---:|---:|---:|---:|",
+        "`/health` meanwhile, typical (ms) | slowest (ms) | answers |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
     names = (
         ("`async def`", a),
@@ -120,10 +120,12 @@ def decision(res: Json) -> list[str]:
     for name, row in names:
         out.append(
             f"| {name} | {ms(row['wall_s'])} | {ms(row['search_median_s'])} | "
-            f"{ms(row['health_max_s'])} | {row['health_answers']:.0f} |"
+            f"{ms(row['health_median_s'])} | {ms(row['health_max_s'])} | "
+            f"{row['health_answers']:.0f} |"
         )
     share = min(1.0, a["health_max_s"] / a["wall_s"])
     ratio = a["health_max_s"] / d["health_max_s"]
+    typical = wide["health_median_s"] / d["health_median_s"]
     out += [
         "",
         f"One search costs about {one:.0f} ms of pure Python (BM25, then snippets) and "
@@ -136,16 +138,22 @@ def decision(res: Json) -> list[str]:
         "- **`def`** makes FastAPI run it in a thread pool, so the loop is free to "
         "answer. But threads do not make Python compute faster, they take turns on "
         "the GIL (lab 05). With the default pool all the searches and the event loop "
-        "compete for it at once: the slowest `/health` answer took "
-        f"{ms(wide['health_max_s'])} ms and the burst took "
-        f"{percent(wide['wall_s'], a['wall_s'])} with `async def`.",
+        "compete for it at once: a typical `/health` answer took "
+        f"{ms(wide['health_median_s'])} ms, the slowest {ms(wide['health_max_s'])} ms, "
+        f"and the burst took {percent(wide['wall_s'], a['wall_s'])} with `async def`.",
     ]
     if ratio >= 1.3:
         out.append(
-            "- **`def` with 2 threads** keeps the good part. Two searches run, the "
-            "others wait in the queue without touching the GIL, and `/health` "
-            f"answered within {ms(d['health_max_s'])} ms, {ratio:.1f}x sooner than "
-            "with `async def`. The burst as a whole took "
+            "- **`def` with 2 threads** keeps the loop free and leaves it only two "
+            "rivals. Two searches run, the others wait in the queue without touching "
+            f"the GIL. A typical `/health` answer took {ms(d['health_median_s'])} ms"
+            + (
+                f", {typical:.1f}x sooner than with 40 threads"
+                if typical >= 1.3
+                else ""
+            )
+            + f"; the slowest took {ms(d['health_max_s'])} ms, {ratio:.1f}x sooner "
+            "than with `async def`. The price: the whole burst took "
             f"{ms(d['wall_s'])} ms against {ms(a['wall_s'])} ms."
         )
     else:
@@ -255,14 +263,23 @@ def explanation(res: Json, deployed: Json | None) -> list[str]:
     ]
     if deployed:
         r = deployed["load"]
-        network = "small" if deployed["health_ms"] < 0.3 * r["p50_ms"] else "other"
+        there = deployed["one_search_ms"]
+        possible = 100 / there  # 0.1 of a CPU = 100 ms of computing per second
+        fits = 0.6 <= r["rps"] / possible <= 1.7
+        way = deployed["health_ms"]
         out.append(
-            "- **Deployed: a much smaller CPU.** The free instance has 0.1 of a CPU "
-            f"and one worker. The same search takes {deployed['one_search_ms']:.0f} ms "
-            f"there when the service is idle ({one:.0f} ms here), so the ceiling is "
-            f"{r['rps']:.1f} requests/s and {r['clients']} clients queue for "
-            f"{r['p50_ms'] / 1000:.1f} s. The network is the {network} part: a round "
-            f"trip to `/health` from my laptop takes {deployed['health_ms']:.0f} ms."
+            "- **Deployed: a tenth of a CPU.** When the service is idle, one search "
+            f"takes {there:.0f} ms there ({one:.0f} ms here), so the processor is "
+            f"{'not slow' if there <= 1.5 * one else 'slower'}. But the free plan "
+            "gives only 0.1 of it, about 100 ms of computing per second: 100 / "
+            f"{there:.0f} = about {possible:.0f} searches per second"
+            + (", close to" if fits else ", against")
+            + f" the measured {r['rps']:.1f}. {r['clients']} clients queue for "
+            f"{r['clients']} / {r['rps']:.1f} = {r['clients'] / r['rps']:.1f} s. A "
+            f"round trip to `/health`, which computes nothing, takes {way:.0f} ms "
+            f"from my laptop, so about {min(1.0, way / r['p50_ms']):.0%} of p50 is the "
+            "way there and back and the rest is waiting for the CPU. More workers "
+            "would not help here: they would share the same tenth."
         )
     out.append("")
     return out

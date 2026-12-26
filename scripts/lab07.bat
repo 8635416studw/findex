@@ -3,6 +3,8 @@ rem Lab 07: one command does everything. Run it from the project folder:
 rem   scripts\lab07.bat
 rem If Render gave the service another address than the expected one:
 rem   scripts\lab07.bat https://the-address.onrender.com
+rem Only write the README again from the saved measurements:
+rem   scripts\lab07.bat readme
 rem It can be run again at any time: finished parts are kept.
 setlocal
 cd /d "%~dp0.."
@@ -17,6 +19,7 @@ rem the same Python as in CI and in the Docker image
 set "UV_PYTHON=3.13"
 set "NOTE="
 title findex lab 07
+if /i "%~1"=="readme" goto readme
 
 echo.
 echo ================================================================
@@ -103,6 +106,8 @@ if errorlevel 1 goto fail
 rem [skip render]: only the README changed, no need to build the image again
 call :commit "Lab 07: public address and its load test [skip render]"
 if errorlevel 1 goto fail
+
+:publish
 git push
 if errorlevel 1 goto fail
 git tag -f lab-07
@@ -118,6 +123,19 @@ if defined NOTE echo  NOTE: %NOTE%
 echo ================================================================
 start "" "%ADDRESS%"
 exit /b 0
+
+:readme
+echo.
+echo Writing the Lab 07 section of README.md again ...
+uv run --no-sync python scripts\add_lab07_readme.py
+if errorlevel 1 goto fail
+uv run --no-sync ruff format scripts
+if errorlevel 1 goto fail
+call :commit "Lab 07: explain the deployed row by its CPU share [skip render]"
+if errorlevel 1 goto fail
+set "ADDRESS="
+if exist "data\lab07\url.txt" set /p ADDRESS=<"data\lab07\url.txt"
+goto publish
 
 :commit
 git add -A src tests scripts docs .github

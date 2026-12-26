@@ -775,17 +775,17 @@ curl http://127.0.0.1:8000/docs/42                   # one document
 
 20 searches sent at the same moment to one worker, and `/health` asked again and again while they ran (median of 7 rounds):
 
-| `/search` written as | All 20 answered after (ms) | Median search (ms) | Slowest `/health` meanwhile (ms) | `/health` answers |
-|---|---:|---:|---:|---:|
-| `async def` | 481 | 305 | 191 | 6 |
-| `def`, FastAPI's default pool of 40 threads | 498 | 432 | 80 | 9 |
-| `def`, a pool of 2 threads (this project) | 531 | 468 | 83 | 29 |
+| `/search` written as | All 20 answered after (ms) | Median search (ms) | `/health` meanwhile, typical (ms) | slowest (ms) | answers |
+|---|---:|---:|---:|---:|---:|
+| `async def` | 481 | 305 | 77 | 191 | 6 |
+| `def`, FastAPI's default pool of 40 threads | 498 | 432 | 53 | 80 | 9 |
+| `def`, a pool of 2 threads (this project) | 531 | 468 | 11 | 83 | 29 |
 
 One search costs about 15 ms of pure Python (BM25, then snippets) and has nothing to `await`.
 
 - **`async def`** runs that work on the event loop itself. The searches run one after another and nothing else happens: `/health` waited up to 191 ms, 40% of the whole burst. This is the lab 06 mistake, blocking code inside a coroutine.
-- **`def`** makes FastAPI run it in a thread pool, so the loop is free to answer. But threads do not make Python compute faster, they take turns on the GIL (lab 05). With the default pool all the searches and the event loop compete for it at once: the slowest `/health` answer took 80 ms and the burst took 4% more than with `async def`.
-- **`def` with 2 threads** keeps the good part. Two searches run, the others wait in the queue without touching the GIL, and `/health` answered within 83 ms, 2.3x sooner than with `async def`. The burst as a whole took 531 ms against 481 ms.
+- **`def`** makes FastAPI run it in a thread pool, so the loop is free to answer. But threads do not make Python compute faster, they take turns on the GIL (lab 05). With the default pool all the searches and the event loop compete for it at once: a typical `/health` answer took 53 ms, the slowest 80 ms, and the burst took 4% more than with `async def`.
+- **`def` with 2 threads** keeps the loop free and leaves it only two rivals. Two searches run, the others wait in the queue without touching the GIL. A typical `/health` answer took 11 ms, 4.8x sooner than with 40 threads; the slowest took 83 ms, 2.3x sooner than with `async def`. The price: the whole burst took 531 ms against 481 ms.
 
 **Decision: plain `def`, pool of 2** (`THREADS`). The reason is not speed but that the server keeps answering: Render gives `/health` five seconds, and on its small free CPU a queue of searches in `async def` would use them up. The `async def` version exists only for this table, in `scripts/async_variant.py`.
 
@@ -809,7 +809,7 @@ Every answer was a 200.
 - **One worker, either way: the GIL.** One process computes one search at a time, about 15 ms each, so about 66 per second is the ceiling for both rows (54 and 57). The 50 clients stand in a queue, and p50 is the length of that queue: 50 / 54 per second = 932 ms.
 - **`def` against `async def`: the thread pool.** It moves the work off the event loop but cannot add computing power: 6% more than `async def` in requests per second. What it changed is in the table above this one: the loop still answers. In lab 06 waiting overlapped because waiting needs no GIL; here nobody waits, everybody computes.
 - **4 workers: several processes.** 4 processes have 4 GILs, and each has its own index: 3.9x the requests per second, and p99 went from 1,305 to 607 ms. The price is memory: 4 copies of the index.
-- **Deployed: a much smaller CPU.** The free instance has 0.1 of a CPU and one worker. The same search takes 8 ms there when the service is idle (15 ms here), so the ceiling is 13.3 requests/s and 20 clients queue for 1.5 s. The network is the small part: a round trip to `/health` from my laptop takes 420 ms.
+- **Deployed: a tenth of a CPU.** When the service is idle, one search takes 8 ms there (15 ms here), so the processor is not slow. But the free plan gives only 0.1 of it, about 100 ms of computing per second: 100 / 8 = about 13 searches per second, close to the measured 13.3. 20 clients queue for 20 / 13.3 = 1.5 s. A round trip to `/health`, which computes nothing, takes 420 ms from my laptop, so about 28% of p50 is the way there and back and the rest is waiting for the CPU. More workers would not help here: they would share the same tenth.
 
 ### Docker and deployment
 
