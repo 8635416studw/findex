@@ -19,6 +19,7 @@ No `from __future__ import annotations` in this file: typer reads the
 annotations at runtime to build the command line options.
 """
 
+import asyncio
 import heapq
 import json
 import logging
@@ -31,6 +32,7 @@ from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
+from rich.live import Live
 from rich.logging import RichHandler
 from rich.markup import escape
 from rich.progress import (
@@ -45,6 +47,7 @@ from rich.table import Table
 from rich.text import Text
 
 from findex.corpus import iter_paths
+from findex.crawler import CrawlStats, CrawlSummary, canonicalize, crawl_to_file
 from findex.index import Index, open_index
 from findex.parallel import (
     DEFAULT_EXECUTOR,
@@ -221,6 +224,114 @@ def index_command(
         f"({stats.executor}, {stats.workers} workers, "
         f"{stats.map_s + stats.merge_s:.1f} s)"
     )
+
+
+# ---------------- findex crawl (lab 06) ----------------
+
+
+def _crawl_table(stats: CrawlStats, max_pages: int) -> Table:
+    table = Table(title="findex crawl", show_header=False)
+    table.add_column("What")
+    table.add_column("Value", justify="right")
+    table.add_row("Pages", f"{stats.pages:,} / {max_pages:,}")
+    table.add_row("Pages per second", f"{stats.pages_per_second:.1f}")
+    table.add_row("Requests in flight", f"{stats.in_flight}")
+    table.add_row("Errors", f"{stats.errors}")
+    table.add_row("Queue depth", f"{stats.queued:,}")
+    table.add_row("Retries", f"{stats.retries}")
+    table.add_row("Blocked by robots.txt", f"{stats.robots_blocked}")
+    table.add_row("Elapsed", f"{stats.elapsed:.1f} s")
+    return table
+
+
+@app.command("crawl")
+def crawl_command(
+    seed: Annotated[str, typer.Argument(help="Start URL (http or https).")],
+    max_pages: Annotated[
+        int, typer.Option("--max-pages", min=1, help="Stop after this many pages.")
+    ] = 500,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", "-c", min=1, help="Requests at once.")
+    ] = 10,
+    per_host: Annotated[
+        int, typer.Option("--per-host", min=1, help="Requests at once per host.")
+    ] = 2,
+    delay: Annotated[
+        float,
+        typer.Option("--delay", min=0.0, help="Seconds between requests to a host."),
+    ] = 0.25,
+    timeout: Annotated[
+        float, typer.Option("--timeout", min=0.1, help="Seconds per attempt.")
+    ] = 10.0,
+    out: Annotated[
+        Path, typer.Option("--out", "-o", help="JSONL file for the pages.")
+    ] = Path("data/crawl.jsonl"),
+    log_file: Annotated[Path, typer.Option("--log", help="Per-URL status log.")] = Path(
+        "crawl.log"
+    ),
+    allow: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allow", help="Allowed domain (repeat it; default: the seed's)."
+        ),
+    ] = None,
+    debug: Annotated[
+        bool, typer.Option("--debug", help="asyncio debug mode: report blocking.")
+    ] = False,
+    quiet: Annotated[
+        bool, typer.Option("--quiet", "-q", help="No live display.")
+    ] = False,
+) -> None:
+    """Crawl a site politely into a JSONL file that `findex index` reads."""
+    if canonicalize(seed) is None:
+        fail(f"not an http(s) URL: {seed}")
+
+    def run(live: Live | None) -> CrawlSummary:
+        def show(stats: CrawlStats) -> None:
+            if live is not None:
+                live.update(_crawl_table(stats, max_pages), refresh=True)
+
+        return asyncio.run(
+            crawl_to_file(
+                [seed],
+                out,
+                log_file,
+                max_pages=max_pages,
+                concurrency=concurrency,
+                per_host=per_host,
+                delay=delay,
+                timeout=timeout,
+                allowed_domains=allow or None,
+                on_progress=show if live is not None else None,
+            ),
+            debug=debug,
+        )
+
+    try:
+        if quiet:
+            summary = run(None)
+        else:
+            with Live(
+                _crawl_table(CrawlStats(), max_pages),
+                console=err_console,
+                auto_refresh=False,
+                redirect_stdout=False,
+                redirect_stderr=False,
+            ) as live:
+                summary = run(live)
+    except OSError as exc:
+        fail(f"cannot write {out} or {log_file}: {exc}")
+    console.print(
+        f"Crawled [bold]{summary.pages:,}[/] pages in {summary.wall_s:.1f} s "
+        f"({summary.pages_per_second:.1f} pages/s), {summary.errors} errors, "
+        f"{summary.retries} retries -> [bold]{escape(str(out))}[/], "
+        f"log: {escape(str(log_file))}"
+    )
+    if debug:
+        console.print(
+            f"asyncio debug: event loop blocked {summary.slow_callbacks} times"
+        )
+    console.print(f"Next: findex index {escape(str(out))} --out crawl.bin")
 
 
 # ---------------- findex search ----------------

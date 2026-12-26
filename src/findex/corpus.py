@@ -30,6 +30,13 @@ class Document:
     doc_id: str
     path: Path
     text: str
+    line: int | None = None  # line number inside a .jsonl file
+    title: str | None = None  # a .jsonl record may carry its own title
+
+    @property
+    def location(self) -> str:
+        """Where to find the text again: a file, or "file.jsonl#<line>"."""
+        return str(self.path) if self.line is None else f"{self.path}#{self.line}"
 
 
 def _read_txt(path: Path, root: Path) -> Iterator[Document]:
@@ -60,7 +67,14 @@ def _read_jsonl(path: Path) -> Iterator[Document]:
                     log.warning("skip %s:%d: bad record (%s)", path, line_no, exc)
                     continue
                 doc_id = str(record.get("id", f"{path.name}:{line_no}"))
-                yield Document(doc_id=doc_id, path=path, text=text)
+                title = record.get("title")
+                yield Document(
+                    doc_id=doc_id,
+                    path=path,
+                    text=text,
+                    line=line_no,
+                    title=title if isinstance(title, str) and title else None,
+                )
     except UnicodeDecodeError as exc:
         log.warning("stop reading %s: not valid %s (%s)", path, ENCODING, exc.reason)
 

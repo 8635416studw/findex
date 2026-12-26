@@ -1,0 +1,16 @@
+2026-12-26 18:23:35,834 ROBOTS 200 http://127.0.0.1:64550/robots.txt: rules loaded
+2026-12-26 18:23:35,977 STATUS 200 bytes=387 ms=142 attempts=1 http://127.0.0.1:64550/faults
+2026-12-26 18:23:36,117 RETRY status 429, attempt 1/3, waiting 1.00 s (Retry-After) http://127.0.0.1:64550/faults/busy
+2026-12-26 18:23:36,148 RETRY status 503, attempt 1/3, waiting 0.90 s (backoff) http://127.0.0.1:64550/faults/flaky
+2026-12-26 18:23:37,167 STATUS 200 bytes=120 ms=1133 attempts=2 http://127.0.0.1:64550/faults/flaky
+2026-12-26 18:23:37,178 SKIP disallowed by robots.txt http://127.0.0.1:64550/private/secret
+2026-12-26 18:23:37,222 RETRY status 429, attempt 2/3, waiting 1.00 s (Retry-After) http://127.0.0.1:64550/faults/busy
+2026-12-26 18:23:38,380 STATUS 200 bytes=116 ms=2402 attempts=3 http://127.0.0.1:64550/faults/busy
+2026-12-26 18:23:38,480 STATUS 302 bytes=0 ms=99 attempts=1 http://127.0.0.1:64550/faults/loop-a
+2026-12-26 18:23:38,480 REDIRECT 302 http://127.0.0.1:64550/faults/loop-a -> http://127.0.0.1:64550/faults/loop-b
+2026-12-26 18:23:38,624 STATUS 404 bytes=9 ms=144 attempts=1 http://127.0.0.1:64550/faults/gone
+2026-12-26 18:23:38,737 STATUS 302 bytes=0 ms=113 attempts=1 http://127.0.0.1:64550/faults/loop-b
+2026-12-26 18:23:38,737 SKIP redirect loop: http://127.0.0.1:64550/faults/loop-b -> http://127.0.0.1:64550/faults/loop-a (already seen)
+2026-12-26 18:23:39,193 RETRY timeout, attempt 1/3, waiting 0.75 s (backoff) http://127.0.0.1:64550/faults/slow
+2026-12-26 18:23:41,963 RETRY timeout, attempt 2/3, waiting 1.35 s (backoff) http://127.0.0.1:64550/faults/slow
+2026-12-26 18:23:45,339 ERROR timeout bytes=0 ms=8160 attempts=3 http://127.0.0.1:64550/faults/slow

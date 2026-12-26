@@ -153,8 +153,8 @@ def build_partial(
                 if where is not None:
                     arrays[2].extend(where[term])
             lengths.append(length)
-            paths.append(str(doc.path))
-            titles.append(make_title(doc.text, doc.path))
+            paths.append(doc.location)
+            titles.append(doc.title or make_title(doc.text, doc.path))
             doc_id += 1
         if on_path is not None:
             on_path()

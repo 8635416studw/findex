@@ -1,0 +1,388 @@
+{
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "logical_cpus": 12,
+    "physical_cores": 6,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.15.3"
+  },
+  "mirror": {
+    "ports": [
+      64550,
+      64551,
+      64552,
+      64553
+    ],
+    "home": "http://127.0.0.1:64550/",
+    "docs": 18846,
+    "latency_s": [
+      0.05,
+      0.15
+    ],
+    "hosts": 4
+  },
+  "settings": {
+    "max_pages": 300,
+    "delay_s": 0.05,
+    "timeout_s": 5.0,
+    "runs": 3,
+    "user_agent": "findex-crawler/0.6 (student search-engine project; +https://github.com/8635416studw/findex)"
+  },
+  "configs": [
+    {
+      "concurrency": 1,
+      "per_host": 5,
+      "runs": [
+        {
+          "concurrency": 1,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 666396,
+          "wall_s": 35.28377449999971,
+          "pages_per_s": 8.502491704792028,
+          "peak_rss": 53444608,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 1,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 666396,
+          "wall_s": 34.91226800000004,
+          "pages_per_s": 8.59296795040642,
+          "peak_rss": 53235712,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 1,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 666396,
+          "wall_s": 35.35131339999498,
+          "pages_per_s": 8.486247642500395,
+          "peak_rss": 53530624,
+          "slow_callbacks": 0,
+          "threads": 1
+        }
+      ]
+    },
+    {
+      "concurrency": 5,
+      "per_host": 5,
+      "runs": [
+        {
+          "concurrency": 5,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 667080,
+          "wall_s": 7.914315000001807,
+          "pages_per_s": 37.9059969182338,
+          "peak_rss": 53923840,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 5,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 673122,
+          "wall_s": 8.304324999990058,
+          "pages_per_s": 36.12575374884282,
+          "peak_rss": 53891072,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 5,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 668084,
+          "wall_s": 7.878812100010691,
+          "pages_per_s": 38.07680601998275,
+          "peak_rss": 53952512,
+          "slow_callbacks": 0,
+          "threads": 1
+        }
+      ]
+    },
+    {
+      "concurrency": 20,
+      "per_host": 5,
+      "runs": [
+        {
+          "concurrency": 20,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 302,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 657503,
+          "wall_s": 4.5174907999899006,
+          "pages_per_s": 66.40854697494252,
+          "peak_rss": 54185984,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 20,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 676908,
+          "wall_s": 4.512859899987234,
+          "pages_per_s": 66.47669252946422,
+          "peak_rss": 54329344,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 20,
+          "per_host": 5,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 699362,
+          "wall_s": 4.506253500003368,
+          "pages_per_s": 66.57415078840455,
+          "peak_rss": 54636544,
+          "slow_callbacks": 0,
+          "threads": 1
+        }
+      ]
+    },
+    {
+      "concurrency": 20,
+      "per_host": 1,
+      "runs": [
+        {
+          "concurrency": 20,
+          "per_host": 1,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 666422,
+          "wall_s": 9.396683599989046,
+          "pages_per_s": 31.92615743711427,
+          "peak_rss": 53243904,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 20,
+          "per_host": 1,
+          "pages": 300,
+          "fetched": 301,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 683858,
+          "wall_s": 9.28247669999837,
+          "pages_per_s": 32.31896073599115,
+          "peak_rss": 53481472,
+          "slow_callbacks": 0,
+          "threads": 1
+        },
+        {
+          "concurrency": 20,
+          "per_host": 1,
+          "pages": 300,
+          "fetched": 300,
+          "errors": 0,
+          "retries": 0,
+          "robots_blocked": 0,
+          "bytes": 676483,
+          "wall_s": 9.430236999993213,
+          "pages_per_s": 31.812562080912276,
+          "peak_rss": 53276672,
+          "slow_callbacks": 0,
+          "threads": 1
+        }
+      ]
+    }
+  ],
+  "robots_txt": "User-agent: *\nDisallow: /private/\n",
+  "debug": {
+    "concurrency": 20,
+    "per_host": 5,
+    "pages": 300,
+    "fetched": 306,
+    "errors": 0,
+    "retries": 0,
+    "robots_blocked": 0,
+    "bytes": 712652,
+    "wall_s": 9.372758899990004,
+    "pages_per_s": 32.007651450451796,
+    "peak_rss": 57044992,
+    "slow_callbacks": 1,
+    "threads": 1
+  },
+  "fetch_compare": {
+    "async": [
+      {
+        "mode": "async",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 3.136303199993563,
+        "peak_rss": 56897536,
+        "threads": 1
+      },
+      {
+        "mode": "async",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 3.0920500999927754,
+        "peak_rss": 56479744,
+        "threads": 1
+      },
+      {
+        "mode": "async",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 3.023294500002521,
+        "peak_rss": 56696832,
+        "threads": 1
+      }
+    ],
+    "threads": [
+      {
+        "mode": "threads",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 1.8746014999924228,
+        "peak_rss": 53071872,
+        "threads": 21
+      },
+      {
+        "mode": "threads",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 1.876308400009293,
+        "peak_rss": 53202944,
+        "threads": 21
+      },
+      {
+        "mode": "threads",
+        "workers": 20,
+        "urls": 300,
+        "ok": 300,
+        "wall_s": 1.8688575999985915,
+        "peak_rss": 53018624,
+        "threads": 21
+      }
+    ]
+  },
+  "failure_demo": {
+    "concurrency": 5,
+    "per_host": 2,
+    "pages": 3,
+    "fetched": 7,
+    "errors": 2,
+    "retries": 5,
+    "robots_blocked": 1,
+    "bytes": 632,
+    "wall_s": 9.856575800004066,
+    "pages_per_s": 0.30436533547469524,
+    "peak_rss": 52494336,
+    "slow_callbacks": 0,
+    "threads": 1
+  },
+  "server_stats": {
+    "counters": {
+      "requests": 6203,
+      "robots": 58,
+      "docs": 5447
+    },
+    "faults": {
+      "busy": 3,
+      "flaky": 2,
+      "slow": 3,
+      "loop-a": 1,
+      "loop-b": 1
+    }
+  },
+  "index": {
+    "docs": 300,
+    "terms": 11611,
+    "build_s": 0.3943135000008624,
+    "searches": [
+      {
+        "query": "space shuttle",
+        "hits": [
+          {
+            "title": "sci.space, page 1",
+            "score": 14.22
+          },
+          {
+            "title": "QuickTime performance (was Re: Rumours about 3DO ???)",
+            "score": 7.65
+          }
+        ]
+      },
+      {
+        "query": "car engine",
+        "hits": [
+          {
+            "title": "1990 Mazda 626 high miles/low price",
+            "score": 12.48
+          }
+        ]
+      },
+      {
+        "query": "windows",
+        "hits": [
+          {
+            "title": "Standard and Enhanced question",
+            "score": 4.67
+          },
+          {
+            "title": "comp.os.ms-windows.misc, page 2",
+            "score": 4.66
+          },
+          {
+            "title": "Windows zip/unzip",
+            "score": 4.6
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -629,3 +629,112 @@ Bytecode of `counter += 1` (`dis`, GIL build):
 9. *Threads / processes / neither?* Threads: many file reads or downloads (I/O). Processes: tokenizing and indexing (CPU). Neither: thousands of network requests, which asyncio handles in one thread (lab 06).
 
 <!-- LAB5:END -->
+
+<!-- LAB6:START -->
+## Lab 06: Async Crawler (asyncio)
+
+### What I built
+
+- `src/findex/crawler/fetch.py`: `fetch(client, url, timeout=10.0)` under `asyncio.timeout`; records status, bytes, elapsed time and attempts. 429, 5xx, timeouts and broken connections are retried, at most 3 attempts, waiting `min(cap, base * 2**attempt) + jitter`; a `Retry-After` header (seconds or HTTP date) replaces that wait; other 4xx are never retried.
+- `crawler/robots.py`: `RobotsCache` downloads `robots.txt` once per host (workers arriving at the same time share one download) and answers `allowed(url)`; a missing robots.txt allows everything, an unreachable one disallows the host (RFC 9309).
+- `crawler/crawl.py`: `crawl(seeds, max_pages, concurrency, per_host, allowed_domains)` is an **async generator**. Frontier = `asyncio.Queue`; `concurrency` workers in one `TaskGroup`; a per-host semaphore + minimum delay between requests to the same host, then a global semaphore; URL canonicalization (`crawler/urls.py`) and a `seen` set (no URL fetched twice); links and text via `html.parser` (`crawler/html.py`); redirects followed by the worker (loops detected); at `max_pages` the workers are cancelled and the client is closed.
+- User-Agent: `findex-crawler/0.6 (student search-engine project; +https://github.com/8635416studw/findex)`.
+- **`findex crawl <seed> [--max-pages 500] [--concurrency 10] [--per-host 2] [--delay 0.25] [--out data/crawl.jsonl] [--log crawl.log] [--debug]`**: writes one JSON line per page as it arrives (`id`, `url`, `title`, `text`, `fetched_at`; nothing is kept in memory), a `rich` live table (pages, pages/s, requests in flight, errors, queue depth, retries) and `crawl.log` with every URL's status. `iter_documents` (lab 01) reads the JSONL; `findex index data/crawl.jsonl` indexes it after the crawl, outside the event loop; search snippets read the text back from the JSONL line.
+- Tests use `httpx.MockTransport` only (no network): retries and their exact waits, `Retry-After`, timeouts, robots.txt, canonicalization, the HTML parser, and a fake site that checks concurrency limits, per-host delay, no duplicate fetches, `max_pages`, redirect loops, a clean early exit, and `findex crawl` -> `findex index` -> `findex search`.
+
+```sh
+uv run python scripts/mirror_site.py --corpus data/20news   # prints the address
+uv run findex crawl http://127.0.0.1:PORT/ --max-pages 300 -c 20 --per-host 5 --delay 0.05
+uv run findex index data/crawl.jsonl --out crawl.bin
+uv run findex search crawl.bin "space shuttle"
+uv run python scripts/bench_lab06.py run --corpus data/20news
+```
+
+### What I crawl, and why that is allowed
+
+A **local mirror**: `scripts/mirror_site.py` serves the 20 Newsgroups posts from my own corpus folder as a small website (18,846 post pages, group pages with paging, links between posts) on `127.0.0.1` only, on 4 ports at once, so the crawler sees 4 hosts. It is my own server on my own machine: no one else's site gets any load and no permission is needed; it also makes every benchmark run crawl the same pages. Its `robots.txt`:
+
+```
+User-agent: *
+Disallow: /private/
+```
+
+The crawler obeyed it: the mirror counted **0** requests to `/private/`. Localhost answers in microseconds, so the mirror waits a random 50-150 ms before each answer, like a server across the internet: that waiting is what asyncio overlaps. Politeness settings for my own server: at most 5 requests at once per host and 50 ms between request starts to one host (for a real site I would use `--per-host 2 --delay 0.25` or slower, and follow its Crawl-delay).
+
+### Benchmark
+
+Machine: AMD Ryzen 5 5600H with Radeon Graphics, 12 logical CPUs, 6 physical cores; Windows-11-10.0.26300-SP0; Python 3.15.3. Same seed (the mirror's home page) and `--max-pages 300` in every run; each row is the median of 3 runs, each run in a fresh process (peak RSS is per run). One warm-up crawl first.
+
+| Concurrency | Per-host limit | Pages | Wall (s) | Wall min-max | Pages/s | Errors | Retries | Peak RSS (MiB) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 5 | 300 | 35.28 | 34.91-35.35 | 8.5 | 0 | 0 | 51 |
+| 5 | 5 | 300 | 7.91 | 7.88-8.30 | 37.9 | 0 | 0 | 51 |
+| 20 | 5 | 300 | 4.51 | 4.51-4.52 | 66.5 | 0 | 0 | 52 |
+| 20 | 1 | 300 | 9.40 | 9.28-9.43 | 31.9 | 0 | 0 | 51 |
+
+Same 300 URLs fetched with 20 at a time, no politeness limits:
+
+| Approach | Wall (s) | Threads | Peak RSS (MiB) |
+|---|---:|---:|---:|
+| 20 asyncio tasks, one thread | 3.09 | 1 | 54 |
+| 20 threads (ThreadPoolExecutor) | 1.87 | 21 | 51 |
+
+Debug run (`asyncio.run(..., debug=True)`, concurrency 20): **1** "slow callback" warnings, i.e. no coroutine held the event loop for more than 0.1 s. (Experiment 5 below shows what such a warning looks like.)
+
+### Why
+
+**Why 20 requests in one thread beat the lab 05 approach for this work.** A crawler spends almost all its time waiting: at concurrency 1, 300 pages took 35.3 s, about 118 ms per page, nearly all of it the server's answer time. `await` on a socket hands control back to the event loop, which starts other requests and resumes each coroutine when the OS reports its socket readable. So 20 waits overlap: **7.8x faster** at concurrency 20 (4.51 s), with 52 MiB and one thread. In lab 05 the work was CPU-bound tokenizing: there is nothing to wait for, threads only took turns on the GIL, and only extra processes helped. Here 20 threads would also overlap the waiting (the table above: 1.87 s vs 3.09 s), but they need 21 OS threads, each with its own stack, while asyncio needs one, and a coroutine costs a few KB, so the same design scales to thousands of connections. Processes would add start-up and pickling for no gain: the CPU is idle anyway.
+
+**What the per-host limit costs, and why it stays.** With concurrency 20 but only 1 request at a time per host, the crawl took 9.40 s instead of 4.51 s (2.1x slower): 4 hosts x 1 = at most 4 requests in flight, so 16 workers mostly wait. Going from 5 to 20 workers gained only 1.8x (7.91 s -> 4.51 s) because the 50 ms minimum gap caps each host at 20 requests/s. That ceiling is the point: a global limit only protects ME (sockets, memory); the per-host limit and delay protect each SERVER, which would otherwise get all 20 requests at once from one client. Without it a crawler is a small denial-of-service attack, gets 429s and bans, and breaks the trust that `robots.txt` is based on.
+
+**Where the loop would block if indexing ran inline.** The event loop runs one callback at a time and only switches at an `await`. Indexing the 300 crawled pages took 0.39 s of pure CPU with no `await` inside: run in a worker, it would freeze the loop for that long; no socket would be read, every in-flight request would sit unanswered (and could hit its timeout), the per-host timers would fire late and the live display would stop. And it grows with the corpus (the full corpus took seconds in lab 05). So the crawler only writes JSONL; `findex index` runs after `asyncio.run` has returned. If CPU work had to happen during the crawl, it would go to `loop.run_in_executor` with a `ProcessPoolExecutor` (or `asyncio.to_thread` on 3.13t), which the crawler already does for HTML pages over 512 KB.
+
+Search in the crawled index, `space shuttle`: sci.space, page 1 (14.22); QuickTime performance (was Re: Rumours about 3DO ???) (7.65).
+
+### Handled failures (from crawl.log)
+
+A crawl that starts at the mirror's `/faults/` page, where every link misbehaves on purpose (`--timeout 2`). Full log: [docs/lab06/failure-demo.log](docs/lab06/failure-demo.log).
+
+```
+2026-12-26 18:23:36,117 RETRY status 429, attempt 1/3, waiting 1.00 s (Retry-After) http://127.0.0.1:64550/faults/busy
+2026-12-26 18:23:36,148 RETRY status 503, attempt 1/3, waiting 0.90 s (backoff) http://127.0.0.1:64550/faults/flaky
+2026-12-26 18:23:37,178 SKIP disallowed by robots.txt http://127.0.0.1:64550/private/secret
+2026-12-26 18:23:37,222 RETRY status 429, attempt 2/3, waiting 1.00 s (Retry-After) http://127.0.0.1:64550/faults/busy
+2026-12-26 18:23:38,480 STATUS 302 bytes=0 ms=99 attempts=1 http://127.0.0.1:64550/faults/loop-a
+2026-12-26 18:23:38,480 REDIRECT 302 http://127.0.0.1:64550/faults/loop-a -> http://127.0.0.1:64550/faults/loop-b
+2026-12-26 18:23:38,624 STATUS 404 bytes=9 ms=144 attempts=1 http://127.0.0.1:64550/faults/gone
+2026-12-26 18:23:38,737 STATUS 302 bytes=0 ms=113 attempts=1 http://127.0.0.1:64550/faults/loop-b
+2026-12-26 18:23:38,737 SKIP redirect loop: http://127.0.0.1:64550/faults/loop-b -> http://127.0.0.1:64550/faults/loop-a (already seen)
+2026-12-26 18:23:39,193 RETRY timeout, attempt 1/3, waiting 0.75 s (backoff) http://127.0.0.1:64550/faults/slow
+2026-12-26 18:23:41,963 RETRY timeout, attempt 2/3, waiting 1.35 s (backoff) http://127.0.0.1:64550/faults/slow
+2026-12-26 18:23:45,339 ERROR timeout bytes=0 ms=8160 attempts=3 http://127.0.0.1:64550/faults/slow
+```
+
+- **429 Too Many Requests**: the server sent `Retry-After: 1`, so the crawler waited exactly 1 s instead of its own backoff, twice, and the third attempt got the page.
+- **503**: retried after an exponential backoff with jitter; the second attempt worked.
+- **Timeout**: the page never answers; each attempt is cut by `asyncio.timeout` after 2 s, retried with growing waits, and after 3 attempts recorded as an error. The other workers kept going the whole time.
+- **Redirect loop**: loop-a -> loop-b -> loop-a. loop-b redirects to a URL already in `seen`, so the worker stops instead of bouncing forever.
+- **404** is final (not retried) and **/private/** was never requested (robots.txt).
+- The demo crawl finished by itself in 9.9 s: 2 errors, 5 retries, 1 URL blocked by robots.txt.
+
+### Prove-it experiments
+
+1. `answer()` without `await` returns a `coroutine` object and runs nothing; dropping it gives `RuntimeWarning: coroutine 'answer' was never awaited`; `asyncio.run(answer())` returns 42. Same as lab 01: calling a generator function returns a `generator` and runs nothing until someone asks for the next value.
+2. Three `asyncio.sleep(1)`: one after another 3.03 s, in a TaskGroup 1.01 s (they wait together), in a TaskGroup with `time.sleep(1)` 3.00 s: `time.sleep` never gives control back, so the tasks run one after another.
+3. One task raises after 0.1 s, the other would sleep 10 s: the block ended after 0.11 s; the TaskGroup cancelled the sleeper and raised `ExceptionGroup` with ValueError: broken page, caught with `except* ValueError`.
+4. 30 requests one after another: a new `AsyncClient` per request 4.75 s, one shared client 3.59 s (it reuses the open connection; on localhost a new connection is cheap, over the internet with TLS it costs a round trip or three).
+5. Debug mode with `time.sleep(0.5)` in a coroutine: `Executing <Task finished name='sleepy' coro=<debug_mode.<locals>.sleepy() done, defined at C:\Users\Admin\Downloads\findex (1)\findex\scripts\experiments_lab06....`
+
+### Reflection
+
+1. *The event loop:* a loop over ready callbacks plus a selector (epoll / IOCP). `await reader.read()` registers the socket and suspends the coroutine; the loop runs others; when the OS says the socket is readable, the loop schedules the coroutine to continue right after its `await`.
+2. *Cooperative vs preemptive:* cooperative switches only at `await`, so code between two awaits is never interrupted (few locks needed), but one blocking call freezes everything. Preemptive threads survive a blocking call, but can be interrupted anywhere (races, locks). asyncio needs a lock again when a check and its update are separated by an `await`.
+3. *`time.sleep(1)` in one worker:* the other 19 stop for 1 s, because the loop never gets control back. Use `await asyncio.sleep(1)`, which suspends only this coroutine and lets the loop run the rest.
+4. *`async def` vs generators:* both are functions that can pause; a coroutine is a generator-like object paused at `await` (built on the same machinery as `yield`). Calling `fetch(url)` only creates that object; nothing runs until it is awaited or wrapped in a task.
+5. *TaskGroup vs gather:* if one task fails, a TaskGroup cancels its siblings, waits for them and raises an `ExceptionGroup` with every failure; `gather` returns the first error and leaves the others running. An `ExceptionGroup` holds several exceptions at once; `except*` handles them by type.
+6. *Concurrency 20 in one thread fast, lab 05 threads not:* the crawler waits on the network and the GIL is not needed while waiting; the indexer computed in Python bytecode all the time and the GIL let one thread do that at a time.
+7. *`CancelledError` is a `BaseException`* so `except Exception` does not swallow it: cancelling must reach the task. A worker that caught it would ignore the stop at `max_pages`, and the TaskGroup would wait for it forever. My workers catch `Exception` for one broken page and let cancellation through.
+8. *Per-host vs global semaphore:* global caps my own resources (sockets, memory); per-host caps the load on each server. Both: many hosts in parallel, none flooded. `Retry-After` replaces my guessed backoff with the server's own number.
+9. *CPU work during the crawl:* in a `ProcessPoolExecutor` via `loop.run_in_executor` (or threads on a free-threaded build), never inline in a coroutine.
+
+<!-- LAB6:END -->

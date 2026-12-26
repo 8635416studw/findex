@@ -345,7 +345,9 @@ def build_index(
                 postings[term].append(posting_cls(doc_id, tf))
 
         doc_lengths[doc_id] = length
-        doc_meta[doc_id] = DocMeta(str(doc.path), make_title(doc.text, doc.path))
+        doc_meta[doc_id] = DocMeta(
+            doc.location, doc.title or make_title(doc.text, doc.path)
+        )
 
     return Index(
         postings=dict(postings),  # plain dict: no surprise inserts later

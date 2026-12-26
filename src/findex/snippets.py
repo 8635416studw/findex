@@ -7,10 +7,12 @@ matched term in **double stars**.
 
 from __future__ import annotations
 
+import json
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from pathlib import Path
+from typing import cast
 
 from findex.tokenize import normalize, tokenize_with_offsets
 
@@ -18,11 +20,33 @@ WIDTH = 80
 
 
 def read_document(path: str | Path) -> str:
-    """Text of a corpus file for snippets ('' if it is gone or unreadable)."""
+    """Text of a corpus file for snippets ('' if it is gone or unreadable).
+
+    "crawl.jsonl#12" (lab 06) means: the "text" of line 12 of that file.
+    """
+    name = str(path)
+    file_name, sep, line = name.rpartition("#")
+    if sep and line.isdigit() and file_name.endswith(".jsonl"):
+        return _jsonl_text(Path(file_name), int(line))
     try:
         return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _jsonl_text(path: Path, line_no: int) -> str:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f, start=1):
+                if number == line_no:
+                    record: object = json.loads(line)
+                    if isinstance(record, dict):
+                        text = cast(dict[str, object], record).get("text")
+                        return text if isinstance(text, str) else ""
+                    return ""
+    except (OSError, ValueError):
+        pass
+    return ""
 
 
 def make_snippet(text: str, terms: Iterable[str], width: int = WIDTH) -> str:

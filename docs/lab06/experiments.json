@@ -1,0 +1,30 @@
+{
+  "coroutine": {
+    "calling_answer_returns": "coroutine",
+    "warning": "coroutine 'answer' was never awaited",
+    "asyncio_run_returns": 42,
+    "calling_generator_function_returns": "generator"
+  },
+  "sleeps": {
+    "sequential_s": 3.0283376000006683,
+    "taskgroup_s": 1.011682500000461,
+    "taskgroup_time_sleep_s": 3.001635200009332
+  },
+  "taskgroup": {
+    "type": "ExceptionGroup",
+    "inner": [
+      "ValueError: broken page"
+    ],
+    "seconds": 0.113656000001356
+  },
+  "clients": {
+    "urls": 30,
+    "new_client_each_s": 4.7517348999972455,
+    "shared_client_s": 3.589381700003287
+  },
+  "debug": {
+    "warnings": [
+      "Executing <Task finished name='sleepy' coro=<debug_mode.<locals>.sleepy() done, defined at C:\\Users\\Admin\\Downloads\\findex (1)\\findex\\scripts\\experiments_lab06.py:137> result=None created at C:\\Users\\Admin\\AppData\\Roaming\\uv\\python\\cpython-3.15-windows-x86_64-none\\Lib\\asyncio\\tasks.py:404> took 0.501 seconds"
+    ]
+  }
+}
