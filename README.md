@@ -1,5 +1,9 @@
 # findex
 
+<!-- LIVE:START -->
+**Live: <https://findex-8635416studw.onrender.com>** ([API reference](https://findex-8635416studw.onrender.com/docs), [a search as JSON](https://findex-8635416studw.onrender.com/search?q=space+shuttle)). The free server sleeps when nobody visits it, so the first page may take a minute.
+<!-- LIVE:END -->
+
 [![CI](https://github.com/8635416studw/findex/actions/workflows/ci.yml/badge.svg)](https://github.com/8635416studw/findex/actions/workflows/ci.yml)
 
 A small search engine built step by step in the Python course.
@@ -796,7 +800,7 @@ Local rows: `oha -z 15s -c 50 --disable-keepalive` (oha 1.17.0) after a 3 s warm
 | local, 1 worker, `async def` | `/search` | 50 | 53.6 | 940 | 1,014 | 1,558 |
 | local, 1 worker, `def` | `/search` | 50 | 56.6 | 893 | 1,193 | 1,305 |
 | local, 4 workers, `def` | `/search` | 50 | 219.3 | 207 | 487 | 607 |
-| deployed, 1 worker, `def` | `/search` | 20 | not measured yet | | | |
+| deployed, 1 worker, `def` | `/search` | 20 | 13.3 | 1,502 | 2,014 | 2,116 |
 
 Every answer was a 200.
 
@@ -805,6 +809,7 @@ Every answer was a 200.
 - **One worker, either way: the GIL.** One process computes one search at a time, about 15 ms each, so about 66 per second is the ceiling for both rows (54 and 57). The 50 clients stand in a queue, and p50 is the length of that queue: 50 / 54 per second = 932 ms.
 - **`def` against `async def`: the thread pool.** It moves the work off the event loop but cannot add computing power: 6% more than `async def` in requests per second. What it changed is in the table above this one: the loop still answers. In lab 06 waiting overlapped because waiting needs no GIL; here nobody waits, everybody computes.
 - **4 workers: several processes.** 4 processes have 4 GILs, and each has its own index: 3.9x the requests per second, and p99 went from 1,305 to 607 ms. The price is memory: 4 copies of the index.
+- **Deployed: a much smaller CPU.** The free instance has 0.1 of a CPU and one worker. The same search takes 8 ms there when the service is idle (15 ms here), so the ceiling is 13.3 requests/s and 20 clients queue for 1.5 s. The network is the small part: a round trip to `/health` from my laptop takes 420 ms.
 
 ### Docker and deployment
 
@@ -816,7 +821,7 @@ docker run -e INDEX_PATH=/app/index.bin -p 8000:8000 findex
 - **Stage 1** has uv: it downloads the corpus, installs the exact versions from `uv.lock` and builds the index. **Stage 2** is a clean `python:3.13-slim` that receives only the finished environment, the index and the texts, and runs as the user `findex`, not root.
 - The layers go from what never changes (corpus) to what changes often (code), so a small edit does not download 20 Newsgroups again.
 - CI builds this image on every push, starts it with `docker run -e INDEX_PATH=...`, and checks `/health`, a search, and that the process is not root.
-- **Render** runs it at (being deployed). `render.yaml` holds the settings: free plan, `healthCheckPath: /health`, configuration only in environment variables (Render adds `PORT`), and `autoDeployTrigger: commit`, which deploys every push to `main`. The JSON log lines are visible in its dashboard.
+- **Render** runs it at <https://findex-8635416studw.onrender.com>. `render.yaml` holds the settings: free plan, `healthCheckPath: /health`, configuration only in environment variables (Render adds `PORT`), and `autoDeployTrigger: commit`, which deploys every push to `main`. The JSON log lines are visible in its dashboard.
 - A free service sleeps after 15 minutes without visitors; the next visitor waits about a minute.
 
 ### Prove-it experiments

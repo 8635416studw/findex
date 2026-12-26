@@ -1,0 +1,27 @@
+{
+  "url": "https://findex-8635416studw.onrender.com",
+  "health_ms": 419.5309000060661,
+  "one_search_ms": 7.86,
+  "index": {
+    "documents": 18773,
+    "vocabulary": 191654,
+    "postings": 3012368,
+    "tokens": 5771516,
+    "average_document_length": 307.4,
+    "positions": true,
+    "index_size_bytes": 54480610,
+    "uptime_s": 13.2
+  },
+  "load": {
+    "tool": "oha",
+    "requests": 380,
+    "not_200": 0,
+    "rps": 13.328762145497121,
+    "p50_ms": 1501.7304,
+    "p95_ms": 2014.0003000000002,
+    "p99_ms": 2116.0674,
+    "seconds": 30,
+    "clients": 20,
+    "fresh_connections": false
+  }
+}
