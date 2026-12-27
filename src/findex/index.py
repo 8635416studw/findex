@@ -3,10 +3,13 @@
 Lab 02, M1: build it in ONE streaming pass.
     term -> postings sorted by doc_id, each posting = (doc_id, tf[, positions])
 
-Three ways to store the postings (used for the memory study):
+Four ways to store the postings:
   * "plain": list[PlainPosting]  (a normal frozen dataclass, has __dict__)
   * "slots": list[Posting]       (frozen dataclass with slots=True)
   * "array": (array('I') doc_ids, array('I') tfs[, array('I') positions])
+  * "numpy": the same numbers in one int32 block (lab 08, see block.py). It
+             cannot grow, so it is never built directly: an index gets it when
+             it is loaded from a file, or on the first search (Index.block)
 
 Lab 03, M1: `Index` behaves like a built-in read-only mapping term -> postings:
     len(index)          number of distinct terms
@@ -37,15 +40,19 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+
+from findex.block import Ints, PostingsBlock
 from findex.corpus import Document, iter_documents
 from findex.timing import timed
-from findex.tokenize import tokenize
+from findex.tokenize import token_list
 
 log = logging.getLogger("findex.index")
 
-Representation = Literal["plain", "slots", "array"]
-REPRESENTATIONS: tuple[Representation, ...] = ("plain", "slots", "array")
+Representation = Literal["plain", "slots", "array", "numpy"]
+BUILDABLE: tuple[Representation, ...] = ("plain", "slots", "array")
 _EMPTY: tuple[int, ...] = ()
+_NO_INTS: Ints = np.empty(0, dtype=np.int32)
 CACHE_SIZE = 256
 
 
@@ -84,14 +91,14 @@ class Index(Mapping[str, list[Posting]]):
 
     def __init__(
         self,
-        postings: dict[str, Any],
+        postings: Mapping[str, Any],
         doc_lengths: dict[int, int],
         doc_meta: dict[int, DocMeta],
         representation: Representation = "slots",
         has_positions: bool = False,
     ) -> None:
         # raw storage; the shape depends on `representation` (see module doc)
-        self.postings = postings
+        self.postings: Mapping[str, Any] = postings
         self.doc_lengths = doc_lengths  # doc_id -> number of tokens
         self.doc_meta = doc_meta  # doc_id -> path + title
         self.representation = representation
@@ -107,6 +114,7 @@ class Index(Mapping[str, list[Posting]]):
         # __eq__) and the cache would keep every index alive forever. So each
         # index wraps its own bound method in its own lru_cache instead.
         self.matching_ids = functools.lru_cache(maxsize=CACHE_SIZE)(self._matching_ids)
+        self.matching = functools.lru_cache(maxsize=CACHE_SIZE)(self._matching)
 
     def _matching_ids(self, query: str) -> tuple[int, ...]:
         """Boolean part of a query: sorted doc_ids that match it."""
@@ -115,13 +123,24 @@ class Index(Mapping[str, list[Posting]]):
         self._check_open()
         return tuple(parse(query).evaluate(self))
 
+    def _matching(self, query: str) -> Ints:
+        """The same doc_ids as one array, found with boolean masks (lab 08)."""
+        from findex.query import parse
+
+        self._check_open()
+        ids = np.flatnonzero(parse(query).mask(self)).astype(np.int32)
+        ids.flags.writeable = False  # the cache gives everybody this one array
+        return ids
+
     # ----- Mapping protocol -----
 
     def __getitem__(self, term: str) -> list[Posting]:
         self._check_open()
         plist = self.postings[term]  # KeyError for unknown terms, like a dict
-        if self.representation != "array":
+        if self.representation in ("plain", "slots"):
             return plist
+        if self.representation == "numpy":
+            plist = [numbers.tolist() for numbers in plist]  # back to Python ints
         ids, tfs = plist[0], plist[1]
         if not self.has_positions:
             return [Posting(d, t) for d, t in zip(ids, tfs, strict=True)]
@@ -193,7 +212,9 @@ class Index(Mapping[str, list[Posting]]):
         if self._closed:
             return
         self.matching_ids.cache_clear()
+        self.matching.cache_clear()
         self.postings = {}
+        vars(self).pop("block", None)  # the last user of a memory-mapped file
         self._closed = True
         log.debug("index closed")
 
@@ -205,8 +226,9 @@ class Index(Mapping[str, list[Posting]]):
 
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()
-        state.pop("matching_ids", None)
-        state.pop("avg_doc_length", None)  # cached_property value
+        # the caches, and the values of the cached properties
+        for name in ("matching_ids", "matching", "avg_doc_length", "doc_len", "block"):
+            state.pop(name, None)
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -226,6 +248,36 @@ class Index(Mapping[str, list[Posting]]):
         """Computed once on first use, then stored on the instance."""
         return sum(self.doc_lengths.values()) / self.num_docs if self.num_docs else 0.0
 
+    @functools.cached_property
+    def doc_len(self) -> Ints:
+        """All document lengths as one array: doc_len[ids] looks up many at once."""
+        lengths = (self.doc_lengths[i] for i in range(self.num_docs))
+        return np.fromiter(lengths, dtype=np.int32, count=self.num_docs)
+
+    @functools.cached_property
+    def block(self) -> PostingsBlock:
+        """All postings as one int32 array (lab 08), made on first use."""
+        if isinstance(self.postings, PostingsBlock):
+            return self.postings
+        data = array("I")
+        table: dict[str, tuple[int, int, int]] = {}
+        for term in self.postings:
+            ids, positions = self.doc_ids(term), self.positions_flat(term)
+            table[term] = (len(data), len(ids), len(positions))
+            data.extend(ids)
+            data.extend(self.tfs(term))
+            data.extend(positions)
+        # the same bytes seen as int32, no copy: array('I') is unsigned, but no
+        # doc_id, tf or position ever comes near 2**31
+        return PostingsBlock(table, np.frombuffer(data, np.int32) if data else _NO_INTS)
+
+    def arrays(self, term: str) -> tuple[Ints, Ints, Ints]:
+        """(doc_ids, tfs, positions) of a term; three empty arrays if unknown."""
+        self._check_open()
+        if term not in self.block:
+            return _NO_INTS, _NO_INTS, _NO_INTS
+        return self.block[term]
+
     def doc_length(self, doc_id: int) -> int:
         return self.doc_lengths[doc_id]
 
@@ -235,9 +287,11 @@ class Index(Mapping[str, list[Posting]]):
 
     def df(self, term: str) -> int:
         """Document frequency: in how many documents the term appears."""
-        plist = self.postings.get(term)
-        if plist is None:
+        if term not in self.postings:
             return 0
+        if isinstance(self.postings, PostingsBlock):
+            return self.postings.table[term][1]
+        plist = self.postings[term]
         return len(plist[0]) if self.representation == "array" else len(plist)
 
     def doc_ids(self, term: str) -> Sequence[int]:
@@ -247,6 +301,8 @@ class Index(Mapping[str, list[Posting]]):
             return _EMPTY
         if self.representation == "array":
             return plist[0]
+        if self.representation == "numpy":
+            return plist[0].tolist()  # a Python loop over a NumPy array is slow
         return [p.doc_id for p in plist]
 
     def tfs(self, term: str) -> Sequence[int]:
@@ -255,6 +311,8 @@ class Index(Mapping[str, list[Posting]]):
             return _EMPTY
         if self.representation == "array":
             return plist[1]
+        if self.representation == "numpy":
+            return plist[1].tolist()
         return [p.tf for p in plist]
 
     def positions_flat(self, term: str) -> Sequence[int]:
@@ -264,6 +322,8 @@ class Index(Mapping[str, list[Posting]]):
             return _EMPTY
         if self.representation == "array":
             return plist[2]
+        if self.representation == "numpy":
+            return plist[2].tolist()
         return [pos for p in plist for pos in p.positions]
 
     def n_postings(self) -> int:
@@ -284,21 +344,23 @@ def make_title(text: str, path: Path) -> str:
 
 def count_tokens(
     text: str, positions: bool = False
-) -> tuple[Counter[str], dict[str, list[int]] | None, int]:
+) -> tuple[dict[str, int], dict[str, list[int]] | None, int]:
     """One document -> (term counts, term positions or None, number of tokens).
 
     Shared by build_index (lab 02) and build_partial (lab 05), so both build
     exactly the same postings.
+
+    Lab 08: this was the slowest part of `findex index`. Counting a list is a
+    C loop inside Counter, and with positions nothing has to be counted at all:
+    a word appears as often as it has positions.
     """
-    counts: Counter[str] = Counter()
-    where: defaultdict[str, list[int]] | None = defaultdict(list) if positions else None
-    length = 0
-    for pos, token in enumerate(tokenize(text)):
-        counts[token] += 1
-        if where is not None:
-            where[token].append(pos)
-        length = pos + 1
-    return counts, where, length
+    tokens = token_list(text)
+    if not positions:
+        return Counter(tokens), None, len(tokens)
+    where: defaultdict[str, list[int]] = defaultdict(list)
+    for pos, token in enumerate(tokens):
+        where[token].append(pos)
+    return {token: len(found) for token, found in where.items()}, where, len(tokens)
 
 
 @timed
@@ -314,7 +376,7 @@ def build_index(
     order they arrive, so appending keeps every postings list sorted by doc_id
     without any sorting step.
     """
-    if representation not in REPRESENTATIONS:
+    if representation not in BUILDABLE:
         raise ValueError(f"unknown representation {representation!r}")
 
     posting_cls = PlainPosting if representation == "plain" else Posting
@@ -362,6 +424,9 @@ def convert(index: Index, representation: Representation) -> Index:
     """Rebuild the same postings in another representation (no positions)."""
     if representation == index.representation:
         return index
+    if representation == "numpy":  # this one keeps the positions
+        block, positions = index.block, index.has_positions
+        return Index(block, index.doc_lengths, index.doc_meta, "numpy", positions)
     new: dict[str, Any] = {}
     for term in index.postings:
         ids, tfs = index.doc_ids(term), index.tfs(term)
@@ -382,7 +447,8 @@ def open_index(path: Path | str) -> Generator[Index, None, None]:
     """
     from findex.store import load
 
-    index = load(path)
+    # a command that answers one query reads only a few pages of the file
+    index = load(path, mmap=True)
     log.info("opened %s: %r", path, index)
     try:
         yield index
@@ -411,7 +477,7 @@ def main(argv: list[str] | None = None) -> None:
         default="auto",
         help="auto: .pkl -> pickle, anything else -> binary",
     )
-    parser.add_argument("--repr", choices=REPRESENTATIONS, default="array")
+    parser.add_argument("--repr", choices=BUILDABLE, default="array")
     parser.add_argument(
         "--positions", action="store_true", help="store positions (needed for phrases)"
     )

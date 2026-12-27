@@ -3,7 +3,7 @@
 {% block main %}
     <article>
       <div class="post-head">
-        {% if q %}<p><a href="{{ search_url(q, scorer) }}">Back to the results for {{ q }}</a></p>{% endif %}
+        {% if q %}<p><a href="{{ search_url(q, scorer, mode=mode) }}">Back to the results for {{ q }}</a></p>{% endif %}
         <h1>{{ doc.title }}</h1>
         <dl>
           {% if doc.group %}<div><dt>Group</dt><dd>{{ doc.group }}</dd></div>{% endif %}
@@ -12,11 +12,21 @@
           {% endfor %}
           <div><dt>Length</dt><dd>{{ "{:,}".format(doc.tokens) }} words</dd></div>
         </dl>
+        {% if first_near is not none %}
+        <p class="near-note"><a href="#passage">The passage closest to your question</a>
+          is marked in the margin.</p>
+        {% endif %}
       </div>
       {% if doc.text %}
       <div class="printout">
         {%- for line in lines -%}
-        <div{% if line.quoted %} class="quoted"{% endif %}>
+        <div
+          {%- if loop.index0 == first_near %} id="passage"{% endif %}
+          {%- if line.quoted or line.near %} class="
+            {%- if line.quoted %}quoted{% endif %}
+            {%- if line.quoted and line.near %} {% endif %}
+            {%- if line.near %}near{% endif %}"
+          {%- endif %}>
           {%- for piece, match in line.parts -%}
             {%- if match %}<mark>{{ piece }}</mark>{% else %}{{ piece }}{% endif -%}
           {%- endfor -%}

@@ -1,5 +1,5 @@
 """One-off helper for lab 04: add the CI badge and the Lab 04 section to
-README.md without touching the results that labs 02 and 03 wrote into it.
+docs/lab-reports.md without touching the results that labs 02 and 03 wrote into it.
 
     uv run python scripts/add_lab04_readme.py
 
@@ -121,7 +121,7 @@ coverage. The badge at the top of this README shows the result.
 
 
 def main() -> None:
-    readme = Path("README.md")
+    readme = Path("docs/lab-reports.md")
     text = readme.read_text(encoding="utf-8")
     # lab 03 table fix: a bare | inside a table cell ends the cell on GitHub
     text = text.replace("`&`, `|`, `~`", "`&`, `\\|`, `~`")
@@ -130,7 +130,7 @@ def main() -> None:
     if "## Lab 04:" not in text:
         text = text.rstrip("\n") + "\n" + SECTION
     readme.write_text(text, encoding="utf-8")
-    print("README.md updated.")
+    print("docs/lab-reports.md updated.")
 
 
 if __name__ == "__main__":

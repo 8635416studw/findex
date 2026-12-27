@@ -10,22 +10,36 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from findex.rank import ScorerName
+from findex.semantic.modes import Mode
 
 
 class SearchResult(BaseModel):
     doc_id: int
     title: str
-    score: float
+    score: float = Field(
+        description="BM25 or TF-IDF (keyword), cosine similarity (semantic), or the "
+        "sum of 1 / (60 + rank) over both rankings (hybrid)."
+    )
     snippet: str = Field(description="Best passage, matches between **double stars**.")
+    keyword_rank: int | None = Field(
+        default=None, description="Hybrid only: place in the keyword ranking."
+    )
+    semantic_rank: int | None = Field(
+        default=None, description="Hybrid only: place in the semantic ranking."
+    )
 
 
 class SearchResponse(BaseModel):
     query: str
-    total: int = Field(description="How many documents match, on all pages.")
+    total: int = Field(
+        description="How many documents are ranked, on all pages: every match in "
+        "keyword mode, the closest 100 in semantic mode, both lists in hybrid mode."
+    )
     took_ms: float
     page: int
     pages: int = Field(description="Number of pages at this k (0 = no match).")
     k: int = Field(description="Results per page.")
+    mode: Mode
     scorer: ScorerName
     results: list[SearchResult]
 
@@ -45,6 +59,7 @@ class StatsResponse(BaseModel):
     tokens: int
     average_document_length: float
     positions: bool = Field(description='True if "exact phrase" queries work.')
+    chunks: int = Field(description="Passages with a vector (0 = keyword only).")
     index_size_bytes: int | None = Field(description="Size of the index file.")
     uptime_s: float
 

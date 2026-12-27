@@ -25,8 +25,48 @@ jobs:
       - name: Type check (pyright strict)
         run: uv run pyright
 
+      - name: Embedding model (23 MB, kept between runs)
+        uses: actions/cache@v4
+        with:
+          path: data/models
+          key: all-MiniLM-L6-v2-1110a243
+
+      - name: Download the model if it is not there
+        run: uv run python -c "from findex.semantic.model import download; download()"
+
       - name: Tests with coverage
         run: uv run pytest --cov=findex --cov-report=term
+
+  # A benchmark on somebody else's machine says little, but the same benchmark
+  # twice on one machine does: once with the previous commit, once with this one.
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install Python and dependencies
+        run: uv sync --python 3.13
+
+      - name: Benchmarks with the code of the previous commit
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1
+          git worktree add ../before "$BEFORE"
+          export PYTHONPATH="$PWD/../before/src"
+          uv run python -c "import findex; print('measuring', findex.__file__)"
+          uv run pytest tests/test_bench.py --benchmark-enable --benchmark-save=before
+
+      - name: The same with this commit, at most 1.5 times slower
+        run: |
+          uv run python -c "import findex; print('measuring', findex.__file__)"
+          uv run pytest tests/test_bench.py --benchmark-enable \
+            --benchmark-compare --benchmark-compare-fail=min:50%
 
   docker:
     runs-on: ubuntu-latest
@@ -46,7 +86,10 @@ jobs:
           curl -fs http://127.0.0.1:8000/health
           curl -fsS "http://127.0.0.1:8000/search?q=the&k=1" | tee answer.json
           python3 -c "import json; assert json.load(open('answer.json'))['total'] > 0"
+          curl -fsS "http://127.0.0.1:8000/search?q=robbers&mode=semantic" | tee answer.json
+          python3 -c "import json; assert json.load(open('answer.json'))['results']"
           test "$(docker exec findex id -u)" != "0"
+          docker stats --no-stream findex
 
       - name: Logs
         if: always()

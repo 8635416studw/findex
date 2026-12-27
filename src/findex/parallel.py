@@ -56,7 +56,8 @@ log = logging.getLogger(__name__)
 
 ExecutorName = Literal["serial", "threads", "processes"]
 EXECUTORS: tuple[ExecutorName, ...] = ("serial", "threads", "processes")
-# processes won on the author's machine (see README, lab 05), so it is the default
+# processes won on the author's machine, so they are the default (measured in
+# docs/lab-reports.md, lab 05)
 DEFAULT_EXECUTOR: ExecutorName = "processes"
 # more chunks than workers: a worker that finishes early takes the next chunk,
 # so one slow chunk does not keep the others idle (load balancing)

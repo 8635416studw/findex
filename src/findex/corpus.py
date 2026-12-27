@@ -118,6 +118,13 @@ def iter_documents(root: Path) -> Iterator[Document]:
     yield from documents_from_paths(iter_paths(root), root)
 
 
+def corpus_path(path: str) -> str:
+    """Same spelling on Windows and Linux: forward slashes, from 'data/' on."""
+    path = path.replace("\\", "/")
+    at = path.find("data/")
+    return path[at:] if at >= 0 else path
+
+
 def count_files(root: Path) -> int | None:
     """How many .txt files iter_documents will open (for a progress bar).
 

@@ -1,4 +1,4 @@
-"""Write the Lab 06 section of README.md from docs/lab06/*.json.
+"""Write the Lab 06 section of docs/lab-reports.md from docs/lab06/*.json.
 
     uv run python scripts/add_lab06_readme.py
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
+README = ROOT / "docs" / "lab-reports.md"
 DOCS = ROOT / "docs" / "lab06"
 START, END = "<!-- LAB6:START -->", "<!-- LAB6:END -->"
 FAILURE_WORDS = ("RETRY", "ERROR", "SKIP", "REDIRECT", "STATUS 404", "STATUS 302")
@@ -270,7 +270,7 @@ def build_section() -> str:
         "",
         "A crawl that starts at the mirror's `/faults/` page, where every link "
         "misbehaves on purpose (`--timeout 2`). Full log: "
-        "[docs/lab06/failure-demo.log](docs/lab06/failure-demo.log).",
+        "[docs/lab06/failure-demo.log](lab06/failure-demo.log).",
         "",
         "```",
         *lines,
@@ -385,7 +385,7 @@ def main() -> None:
     else:
         text = text.rstrip() + "\n\n" + section + "\n"
     README.write_text(text, encoding="utf-8")
-    print(f"README.md: Lab 06 section written ({len(section.splitlines())} lines)")
+    print(f"docs/lab-reports.md: Lab 06 written ({len(section.splitlines())} lines)")
 
 
 if __name__ == "__main__":

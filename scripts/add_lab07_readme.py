@@ -1,10 +1,11 @@
-"""Write the Lab 07 section of README.md from docs/lab07/*.json.
+"""Write the Lab 07 section of docs/lab-reports.md from docs/lab07/*.json.
 
     uv run python scripts/add_lab07_readme.py
 
 Every number comes from the measurements; running it again replaces the old
-section. After `bench_lab07.py deployed` it also puts the public address at the
-top of the README and fills the last row of the load test table.
+section. After `bench_lab07.py deployed` it also fills the last row of the load
+test table. (Since lab 08 the reports have a file of their own, and the public
+address in the README is written by add_lab08_readme.py.)
 """
 
 from __future__ import annotations
@@ -14,10 +15,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
+README = ROOT / "docs" / "lab-reports.md"
 DOCS = ROOT / "docs" / "lab07"
 START, END = "<!-- LAB7:START -->", "<!-- LAB7:END -->"
-LIVE_START, LIVE_END = "<!-- LIVE:START -->", "<!-- LIVE:END -->"
 
 Json = dict[str, Any]
 
@@ -415,19 +415,6 @@ def replace_block(text: str, start: str, end: str, block: str) -> str | None:
     return head + block + rest.split(end, 1)[1]
 
 
-def live_block(deployed: Json) -> str:
-    url = deployed["url"]
-    return "\n".join(
-        [
-            LIVE_START,
-            f"**Live: <{url}>** ([API reference]({url}/docs), "
-            f"[a search as JSON]({url}/search?q=space+shuttle)). The free server "
-            "sleeps when nobody visits it, so the first page may take a minute.",
-            LIVE_END,
-        ]
-    )
-
-
 def main() -> None:
     res, exp, deployed = (
         need("results.json"),
@@ -453,14 +440,8 @@ def main() -> None:
     text = replace_block(text, START, END, section) or (
         text.rstrip() + "\n\n" + section + "\n"
     )
-    if deployed:
-        block = live_block(deployed)
-        title = "# findex\n"
-        text = replace_block(text, LIVE_START, LIVE_END, block) or text.replace(
-            title, f"{title}\n{block}\n", 1
-        )
     README.write_text(text, encoding="utf-8")
-    print(f"README.md: Lab 07 section written ({len(section.splitlines())} lines)")
+    print(f"docs/lab-reports.md: Lab 07 written ({len(section.splitlines())} lines)")
 
 
 if __name__ == "__main__":

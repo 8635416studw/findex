@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
+    from findex.semantic.modes import Semantic
+
 CORPUS: dict[str, str] = {
     "sci.space/1.txt": (
         "Subject: Shuttle launch\n\n"
@@ -61,6 +63,26 @@ def index_file(small_index: Index, tmp_path_factory: pytest.TempPathFactory) -> 
     path = tmp_path_factory.mktemp("index") / "index.bin"
     save(small_index, path)
     return path
+
+
+# ---------------- lab 08: vectors from a fake model ----------------
+
+
+@pytest.fixture(scope="session")
+def semantic(small_index: Index) -> Semantic:
+    """One chunk per document, embedded by a model that knows a few synonyms."""
+    import numpy as np
+    from fake_model import FakeEmbedder
+
+    from findex.semantic.modes import Semantic
+    from findex.semantic.vectors import Vectors
+    from findex.snippets import read_document
+
+    embedder = FakeEmbedder()
+    texts = [read_document(meta.path) for meta in small_index.doc_meta.values()]
+    matrix = np.array([embedder.embed_text(text) for text in texts])
+    where = np.array([(d, 0, len(t)) for d, t in enumerate(texts)], dtype=np.int32)
+    return Semantic(Vectors(matrix, where, "fake"), embedder)
 
 
 # ---------------- lab 07: the web app ----------------

@@ -8,9 +8,9 @@
 {% block main %}
     <h2>What you can type</h2>
     <dl class="bands examples">
-      {% for query, meaning in examples %}
+      {% for query, meaning, how in examples %}
       <div>
-        <dt><a href="{{ search_url(query, 'bm25') }}">{{ query }}</a></dt>
+        <dt><a href="{{ search_url(query, 'bm25', mode=how) }}">{{ query }}</a></dt>
         <dd>{{ meaning }}</dd>
       </div>
       {% endfor %}

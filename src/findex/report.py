@@ -1,8 +1,8 @@
-"""Lab 03: everything the README needs, measured on YOUR index, in one command.
+"""Lab 03: everything the report needs, measured on YOUR index, in one command.
 
     uv run python -m findex.report index.bin --data data/ --write-readme
 
-It writes, between <!-- LAB3:START --> and <!-- LAB3:END --> in README.md:
+It writes, between <!-- LAB3:START --> and <!-- LAB3:END --> in docs/lab-reports.md:
   1. the three ranking sanity checks,
   2. the precision@5 table (TF-IDF vs BM25),
   3. a log trace showing @timed and an lru_cache hit,
@@ -183,7 +183,7 @@ def demo(index: Index) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Lab 03 README report.")
+    parser = argparse.ArgumentParser(description="Lab 03 report.")
     parser.add_argument("index", type=Path, help="index built with --positions")
     parser.add_argument("--data", type=Path, default=None, help="corpus (build log)")
     parser.add_argument("--write-readme", action="store_true")
@@ -225,14 +225,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     print(block)
     if args.write_readme:
-        readme = Path("README.md")
+        readme = Path("docs/lab-reports.md")
         text = readme.read_text(encoding="utf-8")
         if START not in text or END not in text:
-            sys.exit("README.md has no LAB3 markers")
+            sys.exit("docs/lab-reports.md has no LAB3 markers")
         readme.write_text(
             text.split(START)[0] + block + text.split(END, 1)[1], encoding="utf-8"
         )
-        print("\nREADME.md updated.")
+        print("\ndocs/lab-reports.md updated.")
 
 
 if __name__ == "__main__":

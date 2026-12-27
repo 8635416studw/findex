@@ -116,7 +116,7 @@ def test_phrase_without_positions_is_422(corpus_dir: Path) -> None:
 
 
 def test_search_is_a_plain_def() -> None:
-    """The lab 07 decision: CPU work stays off the event loop (see README)."""
+    """The lab 07 decision: CPU work stays off the event loop (docs/lab-reports.md)."""
     assert not inspect.iscoroutinefunction(api.search)
 
 
@@ -271,7 +271,7 @@ def test_lifespan_loads_once_and_closes(clean_settings: Any, corpus_dir: Path) -
     index = build_index(iter_documents(corpus_dir), "array", positions=True)
     loaded: list[Path] = []
 
-    def fake_load(path: Path) -> Index:
+    def fake_load(path: Path, mmap: bool = False) -> Index:
         loaded.append(path)
         return index
 

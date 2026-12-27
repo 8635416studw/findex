@@ -75,10 +75,12 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def env(index: Path, threads: int | None = None) -> dict[str, str]:
+def env(
+    index: Path, threads: int | None = None, src: Path = ROOT / "src"
+) -> dict[str, str]:
     e = dict(os.environ)
     extra = os.environ.get("PYTHONPATH", "")
-    e["PYTHONPATH"] = os.pathsep.join(p for p in (str(ROOT / "src"), extra) if p)
+    e["PYTHONPATH"] = os.pathsep.join(p for p in (str(src), extra) if p)
     e["PYTHONUTF8"] = "1"
     e["INDEX_PATH"] = str(index)
     e["LOG_LEVEL"] = "INFO"  # one log line per request, as in production
@@ -106,8 +108,13 @@ def stop(proc: subprocess.Popen[bytes]) -> None:
 
 
 @contextlib.contextmanager
-def server(variant: str, workers: int, index: Path) -> Iterator[str]:
-    """Run one variant of the service, yield its address when it is ready."""
+def server(
+    variant: str, workers: int, index: Path, src: Path = ROOT / "src"
+) -> Iterator[str]:
+    """Run one variant of the service, yield its address when it is ready.
+
+    `src` lets lab 08 start the code of an earlier lab the same way.
+    """
     port = free_port()
     kind, threads = VARIANTS[variant]
     if kind == "def":  # exactly what a user would start
@@ -122,7 +129,7 @@ def server(variant: str, workers: int, index: Path) -> Iterator[str]:
         proc = subprocess.Popen(
             cmd,
             cwd=ROOT,
-            env=env(index, threads),
+            env=env(index, threads, src),
             stdout=log_file,
             stderr=subprocess.STDOUT,
             start_new_session=not WINDOWS,

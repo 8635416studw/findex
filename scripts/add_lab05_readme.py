@@ -1,4 +1,4 @@
-"""Write the Lab 05 section of README.md from docs/lab05/*.json.
+"""Write the Lab 05 section of docs/lab-reports.md from docs/lab05/*.json.
 
     uv run python scripts/add_lab05_readme.py
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
+README = ROOT / "docs" / "lab-reports.md"
 DOCS = ROOT / "docs" / "lab05"
 START, END = "<!-- LAB5:START -->", "<!-- LAB5:END -->"
 EXECUTOR_ORDER = {"serial": 0, "threads": 1, "processes": 2}
@@ -190,7 +190,7 @@ def build_section() -> str:
         out += ["WARNING: the configurations produced different index files.", ""]
 
     if (DOCS / "speedup.png").exists():
-        out += ["![Speedup vs workers](docs/lab05/speedup.png)", ""]
+        out += ["![Speedup vs workers](lab05/speedup.png)", ""]
 
     io = results.get("io")
     if io:
@@ -478,7 +478,7 @@ def main() -> None:
     else:
         text = text.rstrip() + "\n\n" + section + "\n"
     README.write_text(text, encoding="utf-8")
-    print(f"README.md: Lab 05 section written ({len(section.splitlines())} lines)")
+    print(f"docs/lab-reports.md: Lab 05 written ({len(section.splitlines())} lines)")
 
 
 if __name__ == "__main__":

@@ -15,10 +15,15 @@ data/
 # Tools
 .pytest_cache/
 .ruff_cache/
+.benchmarks/
 
-# Built indexes (lab 02)
+# Built indexes (lab 02) and the vectors next to them (lab 08); the small copy
+# for the server, vectors/20news.npz, is committed
 *.bin
 *.pkl
+*.vectors.npy
+*.chunks.npy
+*.vectors.json
 
 # Coverage
 .coverage

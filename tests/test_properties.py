@@ -15,7 +15,12 @@ from findex.corpus import Document
 from findex.index import build_index
 from findex.search import difference, intersect, union
 from findex.store import load, save
-from findex.tokenize import tokenize
+from findex.tokenize import (
+    find_terms,
+    token_list,
+    tokenize,
+    tokenize_with_offsets,
+)
 
 WORDS = st.sampled_from(
     ["space", "shuttle", "nasa", "car", "київ", "café", "don't", "e-mail", "2024"]
@@ -87,3 +92,23 @@ def test_tokens_never_contain_spaces_or_edge_punctuation(text: str) -> None:
         assert not any(ch.isspace() for ch in token)
         assert token[0] not in "'-"
         assert token[-1] not in "'-"
+
+
+# letters, digits, joiners and marks around which the tokenizer has rules
+TRICKY = st.text(alphabet="aBß9'’ʼ-_ .\n\u0301їЇ日")
+
+
+@given(st.text() | TRICKY)
+def test_token_list_is_tokenize_all_at_once(text: str) -> None:
+    assert token_list(text) == list(tokenize(text))
+
+
+@given(TRICKY, TRICKY)
+def test_find_terms_finds_exactly_the_whole_words(text: str, words: str) -> None:
+    # half of the terms come from the text itself, so there is something to find
+    terms = frozenset([*tokenize(words), *list(tokenize(text))[::2]])
+    assert list(find_terms(text, terms)) == [
+        (token, start, end)
+        for token, start, end in tokenize_with_offsets(text)
+        if token in terms
+    ]

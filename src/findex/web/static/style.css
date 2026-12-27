@@ -141,21 +141,44 @@ mark {
   border-color: var(--link);
 }
 
-.scorer {
+.options {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 2rem;
+  margin-top: 0.6rem;
+}
+
+.options fieldset {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
-  margin: 0.6rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
+}
+
+.options input {
+  margin: 0 0.3rem 0 0;
+  accent-color: var(--link);
+}
+
+/* the chosen way to search is marked like everything else that matters here */
+.modes input:checked + span {
+  background: linear-gradient(transparent 6%, var(--marker) 6% 94%, transparent 94%);
+  margin: 0 -0.15em;
+  padding: 0 0.15em;
+}
+
+.scorer {
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }
 
-.scorer input {
-  margin: 0 0.3rem 0 0;
-  accent-color: var(--link);
+/* the two formulas rank words: they have no part in search by meaning */
+.search:has([value="semantic"]:checked) .scorer {
+  visibility: hidden;
 }
 
 /* ---------------- green bars: one row, one bar ---------------- */
@@ -277,6 +300,15 @@ mark {
   font-variant-numeric: tabular-nums;
 }
 
+.places {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.places span {
+  display: block;
+}
+
 .pages {
   display: flex;
   flex-wrap: wrap;
@@ -360,6 +392,24 @@ mark {
 
 .quoted {
   color: var(--ink-soft);
+}
+
+/* the passage that search by meaning found: a highlighter line in the margin */
+.near {
+  position: relative;
+}
+
+.near::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -0.85rem;
+  width: 0.45rem;
+  border-left: 1px solid var(--ink-soft);
+  background: var(--marker);
+}
+
+.near-note {
+  margin-top: 0.75rem;
 }
 
 /* ---------------- footer ---------------- */

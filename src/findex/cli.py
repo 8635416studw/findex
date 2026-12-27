@@ -3,6 +3,8 @@
     findex index data/ --out index.bin --positions     # progress bar
     findex search index.bin '"space shuttle" launch'    # rich table
     findex search index.bin "nasa" --json > hits.jsonl  # JSON lines on stdout
+    findex embed index.bin                              # lab 08: takes minutes
+    findex search index.bin "robbers took my two-wheeler" --mode semantic
     findex stats index.bin
     findex serve --port 8000 --workers 1                # lab 07: API + web page
     findex -v search ...    # INFO logs (timings, cache)  -> stderr
@@ -26,11 +28,12 @@ import json
 import logging
 import os
 import pickle
+import time
 import traceback
 from enum import StrEnum
 from operator import itemgetter
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 from rich.console import Console
@@ -44,12 +47,12 @@ from rich.progress import (
     SpinnerColumn,
     TextColumn,
     TimeElapsedColumn,
+    TimeRemainingColumn,
 )
 from rich.table import Table
 from rich.text import Text
 
 from findex.corpus import iter_paths
-from findex.crawler import CrawlStats, CrawlSummary, canonicalize, crawl_to_file
 from findex.index import Index, open_index
 from findex.parallel import (
     DEFAULT_EXECUTOR,
@@ -58,9 +61,24 @@ from findex.parallel import (
     build_parallel,
 )
 from findex.query import QuerySyntaxError, parse
-from findex.rank import BM25, Scorer, SearchResult, TfIdf, search
+from findex.rank import BM25, Scorer, TfIdf
+from findex.semantic.build import default_threads, embed_chunks
+from findex.semantic.chunks import cut_index
+from findex.semantic.model import DEFAULT_MODEL, MODEL_ROOT, Embedder, download
+from findex.semantic.modes import MODES, Hit, Mode, find, load_semantic
+from findex.semantic.vectors import (
+    Vectors,
+    files_of,
+    has_vectors,
+    pack,
+    save_vectors,
+    unpack,
+)
 from findex.snippets import read_document, snippet_parts
 from findex.store import save
+
+if TYPE_CHECKING:
+    from findex.crawler import CrawlStats, CrawlSummary
 
 log = logging.getLogger(__name__)
 
@@ -231,7 +249,7 @@ def index_command(
 # ---------------- findex crawl (lab 06) ----------------
 
 
-def _crawl_table(stats: CrawlStats, max_pages: int) -> Table:
+def _crawl_table(stats: "CrawlStats", max_pages: int) -> Table:
     table = Table(title="findex crawl", show_header=False)
     table.add_column("What")
     table.add_column("Value", justify="right")
@@ -285,10 +303,13 @@ def crawl_command(
     ] = False,
 ) -> None:
     """Crawl a site politely into a JSONL file that `findex index` reads."""
+    # imported here: `findex search` should not wait for the HTTP library
+    from findex.crawler import CrawlStats, canonicalize, crawl_to_file
+
     if canonicalize(seed) is None:
         fail(f"not an http(s) URL: {seed}")
 
-    def run(live: Live | None) -> CrawlSummary:
+    def run(live: Live | None) -> "CrawlSummary":
         def show(stats: CrawlStats) -> None:
             if live is not None:
                 live.update(_crawl_table(stats, max_pages), refresh=True)
@@ -336,14 +357,108 @@ def crawl_command(
     console.print(f"Next: findex index {escape(str(out))} --out crawl.bin")
 
 
+# ---------------- findex embed (lab 08) ----------------
+
+
+@app.command("embed")
+def embed_command(
+    index_path: Annotated[
+        Path, typer.Argument(metavar="INDEX", help="Index file from `findex index`.")
+    ],
+    model: Annotated[
+        str, typer.Option("--model", help="Embedding model.")
+    ] = DEFAULT_MODEL,
+    threads: Annotated[
+        int, typer.Option("--threads", min=0, help="0 = one per physical core.")
+    ] = 0,
+    pack_to: Annotated[
+        Path | None,
+        typer.Option("--pack", help="Also write a small copy (.npz) for a server."),
+    ] = None,
+    unpack_from: Annotated[
+        Path | None,
+        typer.Option("--unpack", help="Take the vectors from such a copy instead."),
+    ] = None,
+) -> None:
+    """Give every passage of the corpus a vector, for search by meaning."""
+    if not index_path.is_file():
+        fail(f"index file not found: {index_path}")
+    try:
+        folder = download(model, MODEL_ROOT, err_console.print)
+        with open_index(index_path) as index:
+            started = time.perf_counter()
+            if unpack_from is not None:
+                vectors = unpack(unpack_from, index)
+            else:
+                vectors = _embed(index, Embedder(folder), model, threads)
+            seconds = time.perf_counter() - started
+            save_vectors(vectors, index, index_path)
+            if pack_to is not None:
+                pack(vectors, index, pack_to)
+    except ImportError as exc:
+        fail(f"cannot run the model: {exc}")
+    except READ_ERRORS as exc:
+        fail(f"cannot embed {index_path}: {exc}")
+    log.info("%d chunks in %.1f s", len(vectors), seconds)
+    console.print(
+        f"[bold]{len(vectors):,}[/] chunks of [bold]{vectors.num_docs:,}[/] documents"
+        f" -> [bold]{escape(str(files_of(index_path)[0]))}[/] ({seconds:.1f} s)"
+    )
+
+
+def _embed(index: Index, embedder: Embedder, model: str, threads: int) -> Vectors:
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        TimeRemainingColumn(),
+        console=err_console,
+    ) as progress:
+        cutting = progress.add_task("cutting documents", total=index.num_docs)
+        chunks = cut_index(index, embedder.tokenizer, lambda: progress.advance(cutting))
+        threads = threads or default_threads()
+        task = progress.add_task(f"embedding ({threads} threads)", total=len(chunks))
+        matrix = embed_chunks(
+            chunks,
+            embedder,
+            MODEL_ROOT / model,
+            threads,
+            lambda done: progress.advance(task, done),
+        )
+    return Vectors(matrix, chunks.where, model)
+
+
 # ---------------- findex search ----------------
 
 
-def _snippet_text(path: str, terms: list[str]) -> Text:
-    text = Text()
-    for piece, hit in snippet_parts(read_document(path), terms):
-        text.append(piece, style="bold yellow" if hit else None)
-    return text
+class ModeChoice(StrEnum):
+    keyword = "keyword"
+    semantic = "semantic"
+    hybrid = "hybrid"
+
+
+MODE_NAMES: dict[ModeChoice, Mode] = dict(zip(ModeChoice, MODES, strict=True))
+
+
+def _snippet(path: str, hit: Hit, terms: list[str]) -> list[tuple[str, bool]]:
+    """Around the words of the query, or the start of the closest passage."""
+    text = read_document(path)
+    if hit.keyword_rank is None and hit.passage is not None:
+        start, end = hit.passage
+        return snippet_parts(text[start:end], [])
+    return snippet_parts(text, terms)
+
+
+def _query_terms(query: str, mode: Mode) -> list[str]:
+    """Words to mark. A question for semantic search need not be a valid query."""
+    try:
+        return parse(query).positive_terms()
+    except QuerySyntaxError as exc:
+        if mode != "semantic":
+            fail(f"bad query: {exc}")
+        return []
 
 
 @app.command("search")
@@ -358,65 +473,64 @@ def search_command(
     scorer: Annotated[
         ScorerChoice, typer.Option("--scorer", case_sensitive=False, help="Ranking.")
     ] = ScorerChoice.bm25,
+    mode: Annotated[
+        ModeChoice,
+        typer.Option(
+            "--mode", case_sensitive=False, help="By words, by meaning, or both."
+        ),
+    ] = ModeChoice.keyword,
     as_json: Annotated[
         bool, typer.Option("--json", help="Print JSON lines to stdout.")
     ] = False,
 ) -> None:
     """Ranked search with snippets."""
-    try:
-        tree = parse(query)
-    except QuerySyntaxError as exc:
-        fail(f"bad query: {exc}")
+    chosen = MODE_NAMES[mode]
+    terms = _query_terms(query, chosen)
     if not index_path.is_file():
         fail(f"index file not found: {index_path}")
+    if chosen != "keyword" and not has_vectors(index_path):
+        fail(f"no vectors for {index_path}: run `findex embed {index_path}` first")
 
     try:
         with open_index(index_path) as index:
-            results = search(index, query, SCORERS[scorer], k)
-            matches = len(index.matching_ids(query))
-            paths = {r.doc_id: index.doc_meta[r.doc_id].path for r in results}
-    except READ_ERRORS as exc:
+            semantic = None
+            if chosen != "keyword":
+                semantic = load_semantic(index, index_path, MODEL_ROOT)
+            total, hits = find(index, query, chosen, SCORERS[scorer], k, semantic)
+            metas = [index.doc_meta[hit.doc_id] for hit in hits]
+    except (*READ_ERRORS, ImportError) as exc:
         fail(f"cannot search {index_path}: {exc}")
 
-    terms = tree.positive_terms()
     if as_json:
-        for rank, r in enumerate(results, start=1):
-            parts = snippet_parts(read_document(paths[r.doc_id]), terms)
+        for rank, (hit, meta) in enumerate(zip(hits, metas, strict=True), start=1):
             record = {
                 "rank": rank,
-                "doc_id": r.doc_id,
-                "score": round(r.score, 6),
-                "title": r.title,
-                "path": paths[r.doc_id],
-                "snippet": "".join(p for p, _ in parts),
+                "doc_id": hit.doc_id,
+                "score": round(hit.score, 6),
+                "title": meta.title,
+                "path": meta.path,
+                "snippet": "".join(p for p, _ in _snippet(meta.path, hit, terms)),
             }
             typer.echo(json.dumps(record))
         return
 
-    _print_results(query, scorer, matches, results, paths, terms)
-
-
-def _print_results(
-    query: str,
-    scorer: ScorerChoice,
-    matches: int,
-    results: list[SearchResult],
-    paths: dict[int, str],
-    terms: list[str],
-) -> None:
-    table = Table(title=f"{escape(query)}  ({scorer.value}, {matches:,} matches)")
+    ranking = scorer.value if chosen == "keyword" else mode.value
+    table = Table(title=f"{escape(query)}  ({ranking}, {total:,} matches)")
     table.add_column("#", justify="right")
     table.add_column("Score", justify="right")
     table.add_column("Doc", justify="right")
     table.add_column("Title")
     table.add_column("Snippet")
-    for rank, r in enumerate(results, start=1):
+    for rank, (hit, meta) in enumerate(zip(hits, metas, strict=True), start=1):
+        snippet = Text()
+        for piece, found in _snippet(meta.path, hit, terms):
+            snippet.append(piece, style="bold yellow" if found else None)
         table.add_row(
             str(rank),
-            f"{r.score:.2f}",
-            str(r.doc_id),
-            Text(r.title),
-            _snippet_text(paths[r.doc_id], terms),
+            f"{hit.score:.4f}" if chosen == "hybrid" else f"{hit.score:.2f}",
+            str(hit.doc_id),
+            Text(meta.title),
+            snippet,
         )
     console.print(table)
 

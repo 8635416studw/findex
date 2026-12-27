@@ -6,4 +6,5 @@
 !README.md
 !src
 !scripts/download_corpus.py
+!vectors
 **/__pycache__

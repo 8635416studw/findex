@@ -1,0 +1,778 @@
+{
+  "query": "space shuttle launch",
+  "rate": 200,
+  "targets": {
+    "index": {
+      "seconds": 15.44399689999409,
+      "cprofile": [
+        {
+          "function": "<method 'findall' of 're.Pattern' objects>",
+          "file": "~",
+          "calls": 18865,
+          "own": 0.13771228345375083,
+          "built_in": 0.0,
+          "with_callees": 0.13771228345375083
+        },
+        {
+          "function": "<built-in method _io.open>",
+          "file": "~",
+          "calls": 18847,
+          "own": 0.1227802378214546,
+          "built_in": 0.0,
+          "with_callees": 0.12472335918927138
+        },
+        {
+          "function": "<method 'acquire' of '_thread.lock' objects>",
+          "file": "~",
+          "calls": 719,
+          "own": 0.11340431641287095,
+          "built_in": 0.030219848586564256,
+          "with_callees": 0.5849961781068674
+        },
+        {
+          "function": "count_tokens",
+          "file": "findex/index.py",
+          "calls": 18773,
+          "own": 0.11291533565084085,
+          "built_in": 0.04443839440607786,
+          "with_callees": 0.2997076794572694
+        },
+        {
+          "function": "<method 'append' of 'array.array' objects>",
+          "file": "~",
+          "calls": 6043509,
+          "own": 0.054971425532904905,
+          "built_in": 0.0,
+          "with_callees": 0.054971425532904905
+        },
+        {
+          "function": "<method 'get' of 'dict' objects>",
+          "file": "~",
+          "calls": 3787534,
+          "own": 0.05170969121319081,
+          "built_in": 0.0,
+          "with_callees": 0.05171954172731851
+        },
+        {
+          "function": "<method 'extend' of 'array.array' objects>",
+          "file": "~",
+          "calls": 3587330,
+          "own": 0.05077118491980678,
+          "built_in": 0.0,
+          "with_callees": 0.05077118491980678
+        },
+        {
+          "function": "wait",
+          "file": "threading.py",
+          "calls": 179,
+          "own": 0.048838428083049244,
+          "built_in": 0.022059045479420517,
+          "with_callees": 1.0561304672458234
+        },
+        {
+          "function": "<method 'read' of '_io.TextIOWrapper' objects>",
+          "file": "~",
+          "calls": 18846,
+          "own": 0.03648042415259217,
+          "built_in": 0.0,
+          "with_callees": 0.03908016670100836
+        },
+        {
+          "function": "<method 'append' of 'list' objects>",
+          "file": "~",
+          "calls": 5855562,
+          "own": 0.03232149986595683,
+          "built_in": 0.0,
+          "with_callees": 0.03232149986595683
+        },
+        {
+          "function": "build_partial",
+          "file": "findex/parallel.py",
+          "calls": 1,
+          "own": 0.016771362167024507,
+          "built_in": 0.09409320544946582,
+          "with_callees": 0.09646037306108174
+        },
+        {
+          "function": "<method '__exit__' of '_io._IOBase' objects>",
+          "file": "~",
+          "calls": 19156,
+          "own": 0.01665884563318247,
+          "built_in": 0.0,
+          "with_callees": 0.01665884563318247
+        }
+      ],
+      "pyspy": {
+        "samples": 3418,
+        "functions": [
+          {
+            "function": "token_list",
+            "file": "findex/tokenize.py",
+            "own": 0.2115272088940901,
+            "with_callees": 0.21386775892334697
+          },
+          {
+            "function": "build_partial",
+            "file": "findex/parallel.py",
+            "own": 0.18490345231129315,
+            "with_callees": 0.8267992978349912
+          },
+          {
+            "function": "Path.open",
+            "file": "_local.py",
+            "own": 0.16968987712112346,
+            "with_callees": 0.1702750146284377
+          },
+          {
+            "function": "count_tokens",
+            "file": "findex/index.py",
+            "own": 0.11966062024575776,
+            "with_callees": 0.3335283791691047
+          },
+          {
+            "function": "PathBase.read_text",
+            "file": "_abc.py",
+            "own": 0.07928613224107665,
+            "with_callees": 0.2521942656524283
+          },
+          {
+            "function": "merge.<locals>.<genexpr>",
+            "file": "findex/parallel.py",
+            "own": 0.03159742539496782,
+            "with_callees": 0.03159742539496782
+          },
+          {
+            "function": "build_partial.<locals>.<genexpr>",
+            "file": "findex/parallel.py",
+            "own": 0.01579871269748391,
+            "with_callees": 0.01579871269748391
+          },
+          {
+            "function": "merge",
+            "file": "findex/parallel.py",
+            "own": 0.0155061439438268,
+            "with_callees": 0.04768870684610883
+          },
+          {
+            "function": "Path.stat",
+            "file": "_local.py",
+            "own": 0.014335868929198362,
+            "with_callees": 0.01492100643651258
+          },
+          {
+            "function": "Index.block",
+            "file": "findex/index.py",
+            "own": 0.012287887653598596,
+            "with_callees": 0.017846693973083673
+          },
+          {
+            "function": "_save_binary",
+            "file": "findex/store.py",
+            "own": 0.010825043885313048,
+            "with_callees": 0.03540081919251024
+          },
+          {
+            "function": "Progress.advance",
+            "file": "progress.py",
+            "own": 0.008191925102399064,
+            "with_callees": 0.009362200117027502
+          }
+        ],
+        "widest": [
+          {
+            "function": "<module>",
+            "file": "findex/__main__.py",
+            "with_callees": 0.9727911059098888
+          },
+          {
+            "function": "build_parallel",
+            "file": "findex/parallel.py",
+            "with_callees": 0.8744880046811001
+          },
+          {
+            "function": "run_chunk",
+            "file": "findex/parallel.py",
+            "with_callees": 0.8267992978349912
+          },
+          {
+            "function": "build_partial",
+            "file": "findex/parallel.py",
+            "with_callees": 0.8267992978349912
+          },
+          {
+            "function": "count_tokens",
+            "file": "findex/index.py",
+            "with_callees": 0.3335283791691047
+          },
+          {
+            "function": "documents_from_paths",
+            "file": "findex/corpus.py",
+            "with_callees": 0.2744294909303686
+          },
+          {
+            "function": "_read_txt",
+            "file": "findex/corpus.py",
+            "with_callees": 0.27238150965476887
+          },
+          {
+            "function": "token_list",
+            "file": "findex/tokenize.py",
+            "with_callees": 0.21386775892334697
+          },
+          {
+            "function": "merge",
+            "file": "findex/parallel.py",
+            "with_callees": 0.04768870684610883
+          },
+          {
+            "function": "save",
+            "file": "findex/store.py",
+            "with_callees": 0.035693387946167346
+          },
+          {
+            "function": "_save_binary",
+            "file": "findex/store.py",
+            "with_callees": 0.03540081919251024
+          },
+          {
+            "function": "merge.<locals>.<genexpr>",
+            "file": "findex/parallel.py",
+            "with_callees": 0.03159742539496782
+          }
+        ]
+      },
+      "scalene": [
+        {
+          "function": "_read_txt",
+          "file": "findex/corpus.py",
+          "python": 0.0029355853814720923,
+          "native": 0.5320589699625226,
+          "system": 0.26804519805305754,
+          "own": 0.8030397533970521
+        },
+        {
+          "function": "iter_paths",
+          "file": "findex/corpus.py",
+          "python": 0.006458664536272243,
+          "native": 0.034403289386066405,
+          "system": 0.03007896184991319,
+          "own": 0.07094091577225184
+        },
+        {
+          "function": "build_partial",
+          "file": "findex/parallel.py",
+          "python": 0.0019461683081645517,
+          "native": 0.010174932433747865,
+          "system": 0.001709072260690735,
+          "own": 0.013830173002603151
+        },
+        {
+          "function": "count_tokens",
+          "file": "findex/index.py",
+          "python": 0.0017966245663721772,
+          "native": 0.007386471467614014,
+          "system": 0.001782761498083054,
+          "own": 0.010965857532069245
+        },
+        {
+          "function": "merge",
+          "file": "findex/parallel.py",
+          "python": 0.0,
+          "native": 0.0,
+          "system": 0.00168705500493373,
+          "own": 0.00168705500493373
+        }
+      ]
+    },
+    "search": {
+      "seconds": 1.0695458999834955,
+      "cprofile": [
+        {
+          "function": "_load_binary",
+          "file": "findex/store.py",
+          "calls": 1,
+          "own": 0.11857248788514232,
+          "built_in": 0.003756690792404236,
+          "with_callees": 0.21995680023989964
+        },
+        {
+          "function": "<built-in method builtins.exec>",
+          "file": "~",
+          "calls": 497,
+          "own": 0.09513452422767403,
+          "built_in": 0.0,
+          "with_callees": 1.009868221455413
+        },
+        {
+          "function": "raw_decode",
+          "file": "decoder.py",
+          "calls": 1,
+          "own": 0.08824102226201562,
+          "built_in": 0.0,
+          "with_callees": 0.08824102226201562
+        },
+        {
+          "function": "<built-in method nt.stat>",
+          "file": "~",
+          "calls": 1646,
+          "own": 0.06651798291855623,
+          "built_in": 0.0,
+          "with_callees": 0.06656413204461428
+        },
+        {
+          "function": "<built-in method _io.open_code>",
+          "file": "~",
+          "calls": 383,
+          "own": 0.058499050002198294,
+          "built_in": 0.0,
+          "with_callees": 0.058499050002198294
+        },
+        {
+          "function": "<built-in method marshal.loads>",
+          "file": "~",
+          "calls": 383,
+          "own": 0.047027098937744004,
+          "built_in": 0.0,
+          "with_callees": 0.047027098937744004
+        },
+        {
+          "function": "<built-in method builtins.compile>",
+          "file": "~",
+          "calls": 784,
+          "own": 0.044783928557354614,
+          "built_in": 0.0,
+          "with_callees": 0.044783928557354614
+        },
+        {
+          "function": "<built-in method builtins.eval>",
+          "file": "~",
+          "calls": 40,
+          "own": 0.03056857337573358,
+          "built_in": 0.0,
+          "with_callees": 0.0305958260489407
+        },
+        {
+          "function": "<built-in method _imp.create_dynamic>",
+          "file": "~",
+          "calls": 19,
+          "own": 0.026604116559018624,
+          "built_in": 0.0,
+          "with_callees": 0.026604116559018624
+        },
+        {
+          "function": "<method 'read' of '_io.BufferedReader' objects>",
+          "file": "~",
+          "calls": 387,
+          "own": 0.02158107855445366,
+          "built_in": 0.0,
+          "with_callees": 0.02158107855445366
+        },
+        {
+          "function": "_path_join",
+          "file": "<frozen importlib._bootstrap_external>",
+          "calls": 3489,
+          "own": 0.02003451308921207,
+          "built_in": 0.008942010394568389,
+          "with_callees": 0.028976523483780454
+        },
+        {
+          "function": "<built-in method builtins.__build_class__>",
+          "file": "~",
+          "calls": 1131,
+          "own": 0.014166832129325433,
+          "built_in": 0.0,
+          "with_callees": 0.12465372724935929
+        }
+      ],
+      "pyspy": {
+        "samples": 201,
+        "functions": [
+          {
+            "function": "_path_stat",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.14925373134328357,
+            "with_callees": 0.14925373134328357
+          },
+          {
+            "function": "FileLoader.get_data",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.14925373134328357,
+            "with_callees": 0.14925373134328357
+          },
+          {
+            "function": "_load_binary",
+            "file": "findex/store.py",
+            "own": 0.13432835820895522,
+            "with_callees": 0.21393034825870647
+          },
+          {
+            "function": "JSONDecoder.raw_decode",
+            "file": "decoder.py",
+            "own": 0.06965174129353234,
+            "with_callees": 0.06965174129353234
+          },
+          {
+            "function": "_compile_bytecode",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.05970149253731343,
+            "with_callees": 0.05970149253731343
+          },
+          {
+            "function": "namedtuple",
+            "file": "__init__.py",
+            "own": 0.03482587064676617,
+            "with_callees": 0.03482587064676617
+          },
+          {
+            "function": "ForwardRef.__init__",
+            "file": "typing.py",
+            "own": 0.03482587064676617,
+            "with_callees": 0.03482587064676617
+          },
+          {
+            "function": "_call_with_frames_removed",
+            "file": "<frozen importlib._bootstrap>",
+            "own": 0.029850746268656716,
+            "with_callees": 0.6517412935323383
+          },
+          {
+            "function": "_FuncBuilder.add_fns_to_class",
+            "file": "dataclasses.py",
+            "own": 0.029850746268656716,
+            "with_callees": 0.03980099502487562
+          },
+          {
+            "function": "realpath",
+            "file": "<frozen ntpath>",
+            "own": 0.014925373134328358,
+            "with_callees": 0.014925373134328358
+          },
+          {
+            "function": "_path_join",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.014925373134328358,
+            "with_callees": 0.014925373134328358
+          },
+          {
+            "function": "FileFinder._fill_cache",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.014925373134328358,
+            "with_callees": 0.014925373134328358
+          }
+        ],
+        "widest": [
+          {
+            "function": "<module>",
+            "file": "findex/__main__.py",
+            "with_callees": 0.835820895522388
+          },
+          {
+            "function": "open_index",
+            "file": "findex/index.py",
+            "with_callees": 0.23383084577114427
+          },
+          {
+            "function": "timed.<locals>.decorate.<locals>.wrapper",
+            "file": "findex/timing.py",
+            "with_callees": 0.21890547263681592
+          },
+          {
+            "function": "load",
+            "file": "findex/store.py",
+            "with_callees": 0.21890547263681592
+          },
+          {
+            "function": "_load_binary",
+            "file": "findex/store.py",
+            "with_callees": 0.21393034825870647
+          },
+          {
+            "function": "<module>",
+            "file": "findex/index.py",
+            "with_callees": 0.08955223880597014
+          },
+          {
+            "function": "<module>",
+            "file": "findex/__init__.py",
+            "with_callees": 0.0845771144278607
+          },
+          {
+            "function": "<module>",
+            "file": "findex/corpus.py",
+            "with_callees": 0.0845771144278607
+          },
+          {
+            "function": "<module>",
+            "file": "findex/semantic/build.py",
+            "with_callees": 0.029850746268656716
+          },
+          {
+            "function": "<module>",
+            "file": "findex/semantic/model.py",
+            "with_callees": 0.029850746268656716
+          },
+          {
+            "function": "<module>",
+            "file": "findex/parallel.py",
+            "with_callees": 0.024875621890547265
+          },
+          {
+            "function": "Index.close",
+            "file": "findex/index.py",
+            "with_callees": 0.014925373134328358
+          }
+        ]
+      }
+    },
+    "searches": {
+      "seconds": 0.6604065999854356,
+      "cprofile": [
+        {
+          "function": "raw_decode",
+          "file": "decoder.py",
+          "calls": 1,
+          "own": 0.17672295471409583,
+          "built_in": 0.0,
+          "with_callees": 0.17672295471409583
+        },
+        {
+          "function": "_load_binary",
+          "file": "findex/store.py",
+          "calls": 1,
+          "own": 0.15089043559188306,
+          "built_in": 0.05077293815094062,
+          "with_callees": 0.39415852713255833
+        },
+        {
+          "function": "score_all",
+          "file": "findex/rank.py",
+          "calls": 234,
+          "own": 0.0627080513306826,
+          "built_in": 0.0,
+          "with_callees": 0.07414035768775074
+        },
+        {
+          "function": "<method 'read' of '_io.BufferedReader' objects>",
+          "file": "~",
+          "calls": 133,
+          "own": 0.05863920899973274,
+          "built_in": 0.0,
+          "with_callees": 0.05863920899973274
+        },
+        {
+          "function": "search",
+          "file": "findex/rank.py",
+          "calls": 130,
+          "own": 0.05531475361465166,
+          "built_in": 0.004218010780512995,
+          "with_callees": 0.215136377255013
+        },
+        {
+          "function": "<built-in method nt.stat>",
+          "file": "~",
+          "calls": 619,
+          "own": 0.03926259122696687,
+          "built_in": 0.0,
+          "with_callees": 0.03926259122696687
+        },
+        {
+          "function": "<built-in method _io.open_code>",
+          "file": "~",
+          "calls": 128,
+          "own": 0.035743489206480225,
+          "built_in": 0.0,
+          "with_callees": 0.035743489206480225
+        },
+        {
+          "function": "<built-in method marshal.loads>",
+          "file": "~",
+          "calls": 128,
+          "own": 0.02760689602104074,
+          "built_in": 0.0,
+          "with_callees": 0.02760689602104074
+        },
+        {
+          "function": "<built-in method builtins.exec>",
+          "file": "~",
+          "calls": 143,
+          "own": 0.02627547665231798,
+          "built_in": 0.0,
+          "with_callees": 1.0164616479730095
+        },
+        {
+          "function": "<built-in method _imp.create_dynamic>",
+          "file": "~",
+          "calls": 7,
+          "own": 0.020787351097597814,
+          "built_in": 0.0,
+          "with_callees": 0.020787351097597814
+        },
+        {
+          "function": "mask",
+          "file": "findex/query.py",
+          "calls": 234,
+          "own": 0.01849088462529885,
+          "built_in": 0.0020803541331757716,
+          "with_callees": 0.022130230969152863
+        },
+        {
+          "function": "<built-in method builtins.eval>",
+          "file": "~",
+          "calls": 14,
+          "own": 0.015907359843962517,
+          "built_in": 0.0,
+          "with_callees": 0.015925369205556116
+        }
+      ],
+      "pyspy": {
+        "samples": 131,
+        "functions": [
+          {
+            "function": "JSONDecoder.raw_decode",
+            "file": "decoder.py",
+            "own": 0.15267175572519084,
+            "with_callees": 0.15267175572519084
+          },
+          {
+            "function": "_load_binary",
+            "file": "findex/store.py",
+            "own": 0.12213740458015267,
+            "with_callees": 0.2824427480916031
+          },
+          {
+            "function": "FileLoader.get_data",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.10687022900763359,
+            "with_callees": 0.10687022900763359
+          },
+          {
+            "function": "_path_stat",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.0916030534351145,
+            "with_callees": 0.0916030534351145
+          },
+          {
+            "function": "_compile_bytecode",
+            "file": "<frozen importlib._bootstrap_external>",
+            "own": 0.061068702290076333,
+            "with_callees": 0.061068702290076333
+          },
+          {
+            "function": "BM25.score_all",
+            "file": "findex/rank.py",
+            "own": 0.061068702290076333,
+            "with_callees": 0.061068702290076333
+          },
+          {
+            "function": "search",
+            "file": "findex/rank.py",
+            "own": 0.05343511450381679,
+            "with_callees": 0.15267175572519084
+          },
+          {
+            "function": "_call_with_frames_removed",
+            "file": "<frozen importlib._bootstrap>",
+            "own": 0.03816793893129771,
+            "with_callees": 0.45038167938931295
+          },
+          {
+            "function": "_FuncBuilder.add_fns_to_class",
+            "file": "dataclasses.py",
+            "own": 0.030534351145038167,
+            "with_callees": 0.030534351145038167
+          },
+          {
+            "function": "Term.mask",
+            "file": "findex/query.py",
+            "own": 0.022900763358778626,
+            "with_callees": 0.022900763358778626
+          },
+          {
+            "function": "addpackage",
+            "file": "<frozen site>",
+            "own": 0.015267175572519083,
+            "with_callees": 0.015267175572519083
+          },
+          {
+            "function": "cleandoc",
+            "file": "inspect.py",
+            "own": 0.015267175572519083,
+            "with_callees": 0.015267175572519083
+          }
+        ],
+        "widest": [
+          {
+            "function": "timed.<locals>.decorate.<locals>.wrapper",
+            "file": "findex/timing.py",
+            "with_callees": 0.44274809160305345
+          },
+          {
+            "function": "load",
+            "file": "findex/store.py",
+            "with_callees": 0.2824427480916031
+          },
+          {
+            "function": "_load_binary",
+            "file": "findex/store.py",
+            "with_callees": 0.2824427480916031
+          },
+          {
+            "function": "<module>",
+            "file": "findex/rank.py",
+            "with_callees": 0.24427480916030533
+          },
+          {
+            "function": "search",
+            "file": "findex/rank.py",
+            "with_callees": 0.15267175572519084
+          },
+          {
+            "function": "<module>",
+            "file": "findex/__init__.py",
+            "with_callees": 0.06870229007633588
+          },
+          {
+            "function": "BM25.score_all",
+            "file": "findex/rank.py",
+            "with_callees": 0.061068702290076333
+          },
+          {
+            "function": "<module>",
+            "file": "findex/corpus.py",
+            "with_callees": 0.05343511450381679
+          },
+          {
+            "function": "Index._matching",
+            "file": "findex/index.py",
+            "with_callees": 0.030534351145038167
+          },
+          {
+            "function": "Term.mask",
+            "file": "findex/query.py",
+            "with_callees": 0.022900763358778626
+          },
+          {
+            "function": "<module>",
+            "file": "findex/tokenize.py",
+            "with_callees": 0.015267175572519083
+          },
+          {
+            "function": "Or.mask",
+            "file": "findex/query.py",
+            "with_callees": 0.015267175572519083
+          }
+        ]
+      }
+    }
+  },
+  "skipped": [
+    {
+      "tool": "scalene",
+      "target": "search"
+    },
+    {
+      "tool": "scalene",
+      "target": "searches"
+    }
+  ]
+}

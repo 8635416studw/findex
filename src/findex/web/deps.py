@@ -1,4 +1,4 @@
-"""What routes ask for with Depends(): the index and the settings.
+"""What routes ask for with Depends(): the index, the vectors and the settings.
 
 A route only names what it needs. Who provides it is decided here, and a test
 can swap the provider without touching the route:
@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 
 from findex.index import Index
+from findex.semantic.modes import Semantic
 from findex.web.settings import Settings, get_settings
 
 
@@ -26,5 +27,12 @@ async def get_index(request: Request) -> Index:
     return index
 
 
+async def get_semantic(request: Request) -> Semantic | None:
+    """The vectors and their model, or None if `findex embed` was not run: then
+    the service still works, with keyword search only."""
+    return getattr(request.app.state, "semantic", None)
+
+
 IndexDep = Annotated[Index, Depends(get_index)]
+SemanticDep = Annotated[Semantic | None, Depends(get_semantic)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]

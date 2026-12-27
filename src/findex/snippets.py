@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 
-from findex.tokenize import normalize, tokenize_with_offsets
+from findex.tokenize import find_terms, normalize
 
 WIDTH = 80
 
@@ -63,12 +63,12 @@ def snippet_parts(
     text: str, terms: Iterable[str], width: int = WIDTH
 ) -> list[tuple[str, bool]]:
     """The snippet as (piece, is_match) pairs, so a UI can style the matches."""
-    wanted = set(terms)
+    wanted = frozenset(terms)
     # offsets come from the normalized text; show the original text when the
     # normalization did not change its length (almost always), else the
     # normalized one, so that the offsets always point at the right letters
     shown = text if len(normalize(text)) == len(text) else normalize(text)
-    hits = [(s, e, tok) for tok, s, e in tokenize_with_offsets(text) if tok in wanted]
+    hits = [(s, e, tok) for tok, s, e in find_terms(text, wanted)]
     if not hits:
         more = "..." if len(shown) > 2 * width else ""
         return [(_clean(shown[: 2 * width]) + more, False)]
@@ -112,15 +112,13 @@ def snippet_parts(
 
 def highlight(text: str, terms: Iterable[str]) -> list[tuple[str, bool]]:
     """The WHOLE text as (piece, is_match) pairs (lab 07: the document page)."""
-    wanted = set(terms)
     shown = text if len(normalize(text)) == len(text) else normalize(text)
     parts: list[tuple[str, bool]] = []
     cursor = 0
-    for token, start, end in tokenize_with_offsets(text):
-        if token in wanted:
-            parts.append((shown[cursor:start], False))
-            parts.append((shown[start:end], True))
-            cursor = end
+    for _, start, end in find_terms(text, frozenset(terms)):
+        parts.append((shown[cursor:start], False))
+        parts.append((shown[start:end], True))
+        cursor = end
     parts.append((shown[cursor:], False))
     return [(piece, hit) for piece, hit in parts if piece]
 

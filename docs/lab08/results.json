@@ -1,0 +1,1335 @@
+{
+  "lab02": {
+    "markdown": [
+      "Corpus: 18,773 documents. Python 3.13.18 on Windows AMD64.",
+      "",
+      "#### Memory study (M4)",
+      "",
+      "Postings in the index: **3,012,368**. File size and load time are for pickle (the binary format stores the same numbers for every row, so it would hide the difference).",
+      "",
+      "| Representation | Peak build memory | Peak memory per posting | Index file size (pickle) | Load time | Build time |",
+      "|---|---:|---:|---:|---:|---:|",
+      "| `list[PlainPosting]`, plain `@dataclass` | 343.9 MiB | 120 B | 67.5 MiB | 3.15 s | 64.1 s |",
+      "| `list[Posting]`, `slots=True` | 228.0 MiB | 79 B | 50.2 MiB | 8.38 s | 64.9 s |",
+      "| `array('I')` pairs (doc_ids, tfs), no objects | 96.9 MiB | 34 B | 32.9 MiB | 0.48 s | 50.6 s |",
+      "| `list[Posting]`, `slots=True` **+ positions** | 452.4 MiB | 157 B | 66.7 MiB | 9.84 s | 74.2 s |",
+      "",
+      "#### Save / load (M3)",
+      "",
+      "Same index (`slots` representation) saved in both formats:",
+      "",
+      "| Format | File size | Save time | Load time |",
+      "|---|---:|---:|---:|",
+      "| pickle | 50.2 MiB | 12.59 s | 8.43 s |",
+      "| binary | 29.8 MiB | 1.00 s | 0.40 s |",
+      "",
+      "#### Search: merge vs set (M2)",
+      "",
+      "Most common terms: `from` (df 18,773), `subject` (df 18,773). Rarest: `aaaa` (df 1), `aaaaaaaaaaaa` (df 1). Index loaded from the binary file; both engines return identical results (checked).",
+      "",
+      "| Query | Matches | merge | set | Faster |",
+      "|---|---:|---:|---:|---|",
+      "| `from subject` | 18,773 | 3,405.2 \u00b5s | 1,538.2 \u00b5s | set |",
+      "| `from OR subject` | 18,773 | 3,399.0 \u00b5s | 1,712.9 \u00b5s | set |",
+      "| `from NOT subject` | 0 | 4,091.6 \u00b5s | 1,244.9 \u00b5s | set |",
+      "| `aaaa aaaaaaaaaaaa` | 0 | 5.4 \u00b5s | 5.7 \u00b5s | merge |",
+      "| `aaaa OR aaaaaaaaaaaa` | 2 | 5.8 \u00b5s | 5.8 \u00b5s | set |",
+      "| `from aaaa` | 1 | 5.7 \u00b5s | 501.7 \u00b5s | merge |"
+    ]
+  },
+  "speed": {
+    "machine": {
+      "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+      "logical_cpus": 12,
+      "physical_cores": 6,
+      "os": "Windows-11-10.0.26300-SP0",
+      "python": "3.13.18"
+    },
+    "rounds": 5,
+    "queries": {
+      "common term": {
+        "query": "the",
+        "matches": 17516,
+        "old_ms": {
+          "median": 40.622100001201034,
+          "min": 40.22590001113713,
+          "max": 45.60240000137128
+        },
+        "new_ms": {
+          "median": 0.8524000004399568,
+          "min": 0.8036000072024763,
+          "max": 0.8702999912202358
+        },
+        "speedup": 47.656147325474414
+      },
+      "half of the posts": {
+        "query": "article",
+        "matches": 8360,
+        "old_ms": {
+          "median": 17.22380000865087,
+          "min": 17.096700001275167,
+          "max": 18.55840001371689
+        },
+        "new_ms": {
+          "median": 0.30980000155977905,
+          "min": 0.3068000078201294,
+          "max": 0.311999989207834
+        },
+        "speedup": 55.5965136279296
+      },
+      "rare term": {
+        "query": "leniency",
+        "matches": 5,
+        "old_ms": {
+          "median": 0.03480000304989517,
+          "min": 0.03259998629800975,
+          "max": 0.06849999772384763
+        },
+        "new_ms": {
+          "median": 0.09739998495206237,
+          "min": 0.09689998114481568,
+          "max": 0.09960000170394778
+        },
+        "speedup": 0.35728961423374744
+      },
+      "3 terms, all of them": {
+        "query": "space shuttle launch",
+        "matches": 50,
+        "old_ms": {
+          "median": 1.5641000063624233,
+          "min": 1.5545999922323972,
+          "max": 1.641200011363253
+        },
+        "new_ms": {
+          "median": 0.24390002363361418,
+          "min": 0.24130000383593142,
+          "max": 0.24519997532479465
+        },
+        "speedup": 6.412873533427816
+      },
+      "3 common terms, any": {
+        "query": "the OR of OR and",
+        "matches": 18443,
+        "old_ms": {
+          "median": 114.57589999190532,
+          "min": 112.96350002521649,
+          "max": 135.53010000032373
+        },
+        "new_ms": {
+          "median": 2.0941999973729253,
+          "min": 1.9382000027690083,
+          "max": 2.1729000145569444
+        },
+        "speedup": 54.7110591804199
+      }
+    },
+    "load_ms": {
+      "old": {
+        "median": 523.8973000086844,
+        "min": 518.7950000108685,
+        "max": 544.6208999783266
+      },
+      "new": {
+        "median": 189.96269998024218,
+        "min": 188.30239999806508,
+        "max": 205.3040000027977
+      },
+      "mmap": {
+        "median": 169.74230000050738,
+        "min": 169.49640001985244,
+        "max": 180.10970001341775
+      }
+    },
+    "build_s": {
+      "old": {
+        "median": 10.412594599998556,
+        "min": 9.476612700003898,
+        "max": 10.898503899981733
+      },
+      "new": {
+        "median": 9.884886999992887,
+        "min": 9.819358600012492,
+        "max": 10.790745100006461
+      }
+    },
+    "index_bytes": 54555704
+  },
+  "embed_run": {
+    "seconds": 610.5085961000004
+  },
+  "embed": {
+    "model": "all-MiniLM-L6-v2",
+    "chunks": 43137,
+    "documents": 18773,
+    "pieces": 8820376,
+    "seconds": 610.5085961000004,
+    "threads": 6,
+    "chunks_per_second": {
+      "1": 19.18253609634317,
+      "2": 34.833215602803286,
+      "4": 58.069233973145934,
+      "6": 74.11357020215817,
+      "12": 76.35663793057775
+    },
+    "matrix_bytes": 66258560,
+    "packed_bytes": 13795485
+  },
+  "modes": {
+    "rows": [
+      {
+        "query": "\"space shuttle\" launch",
+        "group": "sci.space",
+        "paraphrase": false,
+        "matches": 28,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "sci.space",
+              "Re: Single Launch Space Station"
+            ],
+            [
+              "sci.space",
+              "How can you see the launch of the Space Shuttle ?"
+            ],
+            [
+              "sci.space",
+              "Weekly reminder for Frequently Asked Questions list"
+            ],
+            [
+              "sci.space",
+              "A flawed propulsion system: Space Shuttle"
+            ],
+            [
+              "sci.space",
+              "Space FAQ 09/15 - Mission Schedules"
+            ]
+          ],
+          "semantic": [
+            [
+              "sci.space",
+              "How can you see the launch of the Space Shuttle ?"
+            ],
+            [
+              "sci.space",
+              "Re: Political banner in space"
+            ],
+            [
+              "sci.space",
+              "Re: Shuttle Launch Question"
+            ],
+            [
+              "sci.space",
+              "A flawed propulsion system: Space Shuttle"
+            ],
+            [
+              "sci.space",
+              "Space FAQ 09/15 - Mission Schedules"
+            ]
+          ],
+          "hybrid": [
+            [
+              "sci.space",
+              "How can you see the launch of the Space Shuttle ?"
+            ],
+            [
+              "sci.space",
+              "A flawed propulsion system: Space Shuttle"
+            ],
+            [
+              "sci.space",
+              "Space FAQ 09/15 - Mission Schedules"
+            ],
+            [
+              "sci.space",
+              "Re: Space Station Redesign, JSC Alternative #4"
+            ],
+            [
+              "sci.space",
+              "Weekly reminder for Frequently Asked Questions list"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "clipper chip encryption",
+        "group": "sci.crypt",
+        "paraphrase": false,
+        "matches": 198,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "sci.crypt",
+              "Trademark violation claimed"
+            ],
+            [
+              "sci.crypt",
+              "Re: Would \"clipper\" make a good cover for other encryption method?"
+            ],
+            [
+              "sci.crypt",
+              "Re: text of White House announcement and Q&As on clipper chip encryption"
+            ],
+            [
+              "sci.crypt",
+              "Re: Secret algorithm [Re: Clipper Chip and crypto key-escrow]"
+            ],
+            [
+              "sci.crypt",
+              "text of White House announcement and Q&As on clipper chip encryption"
+            ]
+          ],
+          "semantic": [
+            [
+              "sci.crypt",
+              "THE CLIPPER CHIP: A TECHNICAL SUMMARY"
+            ],
+            [
+              "sci.crypt",
+              "New Clipper Chip Proposal from the Guv..."
+            ],
+            [
+              "sci.crypt",
+              "Clipper Chip and crypto key-escrow"
+            ],
+            [
+              "sci.crypt",
+              "Re: Clipper Chip. LONG follow up."
+            ],
+            [
+              "sci.crypt",
+              "\"Clipper Chip\" facts: a request"
+            ]
+          ],
+          "hybrid": [
+            [
+              "sci.crypt",
+              "text of White House announcement and Q&As on clipper chip encryption"
+            ],
+            [
+              "sci.crypt",
+              "Re: Secret algorithm [Re: Clipper Chip and crypto key-escrow]"
+            ],
+            [
+              "sci.crypt",
+              "Trademark violation claimed"
+            ],
+            [
+              "sci.crypt",
+              "Clipper Chip and crypto key-escrow"
+            ],
+            [
+              "sci.crypt",
+              "text of White House announcement and Q&As on clipper chip encryption"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "(hockey OR nhl) playoffs goalie",
+        "group": "rec.sport.hockey",
+        "paraphrase": false,
+        "matches": 12,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "rec.sport.hockey",
+              "Isles / Hockey Ramblings"
+            ],
+            [
+              "rec.sport.hockey",
+              "SHARKS REVIEW Part 1: Goaltenders"
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Leafs Crushed Again; Blues Win; Flames Back."
+            ],
+            [
+              "rec.sport.hockey",
+              "Finland/Sweden vs.NHL teams (WAS:Helsinki/Stockholm & NHL expansion)"
+            ],
+            [
+              "rec.sport.hockey",
+              "Kings playoff notes: Stauber, TV ratings, etc."
+            ]
+          ],
+          "semantic": [
+            [
+              "rec.sport.hockey",
+              "Goalie mask poll update 4/21/93"
+            ],
+            [
+              "rec.sport.hockey",
+              "SHARKS REVIEW Part 1: Goaltenders"
+            ],
+            [
+              "rec.sport.hockey",
+              "NHL PLAYOFFS RESULTS FOR GAMES PLAYED 4-20-93"
+            ],
+            [
+              "rec.sport.hockey",
+              "Possible Canadian WC Team?"
+            ],
+            [
+              "rec.sport.hockey",
+              "Goalie Mask Update"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.sport.hockey",
+              "SHARKS REVIEW Part 1: Goaltenders"
+            ],
+            [
+              "rec.sport.hockey",
+              "rec.sport.hockey Frequently Asked Questions"
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Wings News and Playoff Thoughts"
+            ],
+            [
+              "rec.sport.hockey",
+              "FLYERS notes 4/5"
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Leafs Crushed Again; Blues Win; Flames Back."
+            ]
+          ]
+        }
+      },
+      {
+        "query": "pitcher (batting OR hitting) season",
+        "group": "rec.sport.baseball",
+        "paraphrase": false,
+        "matches": 5,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "rec.sport.baseball",
+              "Re: Giants' GM Quinn *is* a genius!"
+            ],
+            [
+              "rec.sport.baseball",
+              "1-dimensional teams (was Re: Royals final run total..."
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: Bases loaded walk gives Reds win in 12"
+            ],
+            [
+              "rec.sport.baseball",
+              "Old Predictions to laugh at..."
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: Eck vs Rickey (was Re: Rickey's whining again)"
+            ]
+          ],
+          "semantic": [
+            [
+              "rec.sport.baseball",
+              "Re: Notes on Jays vs. Indians Series"
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: THE ALL TIME GREATS TEAM"
+            ],
+            [
+              "rec.sport.baseball",
+              "Predicted Runs from Lineup"
+            ],
+            [
+              "rec.sport.baseball",
+              "NL OPI through first week+"
+            ],
+            [
+              "rec.sport.baseball",
+              "The Mystery of Ron Gant"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.sport.baseball",
+              "Old Predictions to laugh at..."
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: Bases loaded walk gives Reds win in 12"
+            ],
+            [
+              "rec.sport.baseball",
+              "1-dimensional teams (was Re: Royals final run total..."
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: Giants' GM Quinn *is* a genius!"
+            ],
+            [
+              "rec.sport.baseball",
+              "Re: Notes on Jays vs. Indians Series"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "motorcycle helmet (riding OR ride)",
+        "group": "rec.motorcycles",
+        "paraphrase": false,
+        "matches": 11,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "rec.motorcycles",
+              "Re: New to Motorcycles..."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: New to Motorcycles..."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Wanted: Advice for New Cylist"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Bat-helmet."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Observation re: helmets"
+            ]
+          ],
+          "semantic": [
+            [
+              "rec.motorcycles",
+              "Re: New to Motorcycles..."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: insect impacts"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: A Point for Helmet Law is a Point for MC B"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: CNN California MC helmet law article"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Looking for Women's Motorcycle Helmet"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.motorcycles",
+              "Re: New to Motorcycles..."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Bat-helmet."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Observation re: helmets"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Wanted: Advice for New Cylist"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: New to Motorcycles..."
+            ]
+          ]
+        }
+      },
+      {
+        "query": "car engine oil NOT motorcycle",
+        "group": "rec.autos",
+        "paraphrase": false,
+        "matches": 24,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 0.8,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "Re: MR2 - noisy engine."
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "$ 80 SVX OIL CHANGE"
+            ],
+            [
+              "rec.autos",
+              "Re: Basics about maintenance"
+            ]
+          ],
+          "semantic": [
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Where's The Oil on my K75 Going?"
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ],
+            [
+              "rec.autos",
+              "Re: 5W30, 10W40, or 20W50"
+            ],
+            [
+              "rec.autos",
+              "rec.autos: Frequently Asked Consumer/Automotive Questions"
+            ],
+            [
+              "rec.autos",
+              "Re: Changing oil by self."
+            ]
+          ]
+        }
+      },
+      {
+        "query": "jpeg image format",
+        "group": "comp.graphics",
+        "paraphrase": false,
+        "matches": 24,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "raw2gif ?"
+            ],
+            [
+              "comp.graphics",
+              "JPEG file format?"
+            ]
+          ],
+          "semantic": [
+            [
+              "comp.graphics",
+              "JPEG file format?"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "Raw byte grayscale -> GIF"
+            ]
+          ],
+          "hybrid": [
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "JPEG file format?"
+            ],
+            [
+              "comp.graphics",
+              "JPEG image compression: Frequently Asked Questions"
+            ],
+            [
+              "comp.graphics",
+              "raw2gif ?"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "\"for sale\" shipping",
+        "group": "misc.forsale",
+        "paraphrase": false,
+        "matches": 162,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 0.8,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "misc.forsale",
+              "Borland Software for sale - CHEAP!"
+            ],
+            [
+              "misc.forsale",
+              "Mives 4 Sale (update)"
+            ],
+            [
+              "misc.forsale",
+              "Misc. Stuff for Sale"
+            ],
+            [
+              "misc.forsale",
+              "For Sale: TR-606 and Mirage Rack Mount Sampler"
+            ],
+            [
+              "misc.forsale",
+              "Softwares, games (New or Used) for sale"
+            ]
+          ],
+          "semantic": [
+            [
+              "misc.forsale",
+              "WANTED 256K 60ns SIPS"
+            ],
+            [
+              "sci.space",
+              "The Dream Machines: book on vaporware spacecraft"
+            ],
+            [
+              "misc.forsale",
+              "1x1-80 36pcs $102"
+            ],
+            [
+              "misc.forsale",
+              "Misc. Stuff for Sale"
+            ],
+            [
+              "misc.forsale",
+              "New 3M (and used) 8\" floppy disks for sale"
+            ]
+          ],
+          "hybrid": [
+            [
+              "misc.forsale",
+              "Misc. Stuff for Sale"
+            ],
+            [
+              "misc.forsale",
+              "Softwares, games (New or Used) for sale"
+            ],
+            [
+              "misc.forsale",
+              "Roland D-50 For Sale"
+            ],
+            [
+              "misc.forsale",
+              "ChemLab EyeoftheBeholder2 ClueBook EthernetTransceiver NintendoControl"
+            ],
+            [
+              "misc.forsale",
+              "Super Scope6 for sale (SNES)"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "doctor treatment patients",
+        "group": "sci.med",
+        "paraphrase": false,
+        "matches": 21,
+        "precision": {
+          "keyword": 0.8,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "sci.med",
+              "re: hepatitis-b"
+            ],
+            [
+              "sci.med",
+              "Need advice with doctor-patient relationship problem"
+            ],
+            [
+              "talk.politics.misc",
+              "Re: EIGHT MYTHS about National Health Insurance (Pt II)"
+            ],
+            [
+              "sci.med",
+              "Re: Candida(yeast) Bloom, Fact or Fiction"
+            ],
+            [
+              "sci.med",
+              "Re: Update (Help!) [was \"What is This [Is it Lyme's?]\"]"
+            ]
+          ],
+          "semantic": [
+            [
+              "sci.med",
+              "Re: Patient-Physician Diplomacy"
+            ],
+            [
+              "sci.med",
+              "Re: Candida(yeast) Bloom, Fact or Fiction"
+            ],
+            [
+              "sci.med",
+              "Re: Candida(yeast) Bloom, Fact or Fiction"
+            ],
+            [
+              "sci.med",
+              "Looking for a doctor"
+            ],
+            [
+              "sci.med",
+              "What's the Difference Between an M.D. and a D.O.?"
+            ]
+          ],
+          "hybrid": [
+            [
+              "sci.med",
+              "Selective Placebo"
+            ],
+            [
+              "sci.med",
+              "Need advice with doctor-patient relationship problem"
+            ],
+            [
+              "sci.med",
+              "Great Post! (was Re: Candida (yeast) Bloom...) (VERY LONG)"
+            ],
+            [
+              "sci.med",
+              "HICN610 Medical News Part 4/4"
+            ],
+            [
+              "sci.med",
+              "Quack-Quack (was Re: Candida(yeast) Bloom, Fact or Fiction)"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "mac monitor apple",
+        "group": "comp.sys.mac.hardware",
+        "paraphrase": false,
+        "matches": 20,
+        "precision": {
+          "keyword": 1.0,
+          "semantic": 0.8,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [
+            [
+              "comp.sys.mac.hardware",
+              "Apple RGB Monitor vs Apple 12\" Color Monitor"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: 14\" monitors"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: Adapter for IIsi and a vga monitor"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Mac IIfx For Sale-"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: Centris 610 Video Problem - I'm having it also!"
+            ]
+          ],
+          "semantic": [
+            [
+              "comp.sys.mac.hardware",
+              "built in video"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: Adapter for IIsi and a vga monitor"
+            ],
+            [
+              "misc.forsale",
+              "Mac monitor **WANTED**"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Performa Plus monitor"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: SVGA Monitors and Centris (the real story)"
+            ]
+          ],
+          "hybrid": [
+            [
+              "comp.sys.mac.hardware",
+              "Re: Adapter for IIsi and a vga monitor"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Apple RGB Monitor vs Apple 12\" Color Monitor"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: 14\" monitors"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: SVGA Monitors and Centris (the real story)"
+            ],
+            [
+              "comp.sys.mac.hardware",
+              "Re: SVGA Monitors and Centris (the real story)"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "robbers took my two-wheeler",
+        "group": "rec.motorcycles",
+        "paraphrase": true,
+        "matches": 0,
+        "precision": {
+          "keyword": 0.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [],
+          "semantic": [
+            [
+              "rec.motorcycles",
+              "Locks and security (was Re: Yamaha Locks)"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Motorcycle Security"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Stolen  AARGHHHH....."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Insurance and lotsa points..."
+            ],
+            [
+              "rec.motorcycles",
+              "stolen CBR900RR"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.motorcycles",
+              "Locks and security (was Re: Yamaha Locks)"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Motorcycle Security"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Stolen  AARGHHHH....."
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Insurance and lotsa points..."
+            ],
+            [
+              "rec.motorcycles",
+              "stolen CBR900RR"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "lift-off was postponed",
+        "group": "sci.space",
+        "paraphrase": true,
+        "matches": 0,
+        "precision": {
+          "keyword": 0.0,
+          "semantic": 0.6,
+          "hybrid": 0.6
+        },
+        "top": {
+          "keyword": [],
+          "semantic": [
+            [
+              "sci.space",
+              "Re: Shuttle Launch Question"
+            ],
+            [
+              "sci.space",
+              "Space FAQ 09/15 - Mission Schedules"
+            ],
+            [
+              "rec.autos",
+              "Re: How hard to change springs on F350 truck?"
+            ],
+            [
+              "comp.graphics",
+              "Oh make up your mind!! (was: Re: XV problems)"
+            ],
+            [
+              "sci.space",
+              "Re: Shuttle Launch Question"
+            ]
+          ],
+          "hybrid": [
+            [
+              "sci.space",
+              "Re: Shuttle Launch Question"
+            ],
+            [
+              "sci.space",
+              "Space FAQ 09/15 - Mission Schedules"
+            ],
+            [
+              "rec.autos",
+              "Re: How hard to change springs on F350 truck?"
+            ],
+            [
+              "comp.graphics",
+              "Oh make up your mind!! (was: Re: XV problems)"
+            ],
+            [
+              "sci.space",
+              "Re: Shuttle Launch Question"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "goalkeeper with fast reflexes",
+        "group": "rec.sport.hockey",
+        "paraphrase": true,
+        "matches": 0,
+        "precision": {
+          "keyword": 0.0,
+          "semantic": 0.8,
+          "hybrid": 0.8
+        },
+        "top": {
+          "keyword": [],
+          "semantic": [
+            [
+              "rec.sport.hockey",
+              "Re: Goalie Mask Update"
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Trivia question"
+            ],
+            [
+              "rec.sport.hockey",
+              "WC 93: Results, April 25"
+            ],
+            [
+              "rec.motorcycles",
+              "Cager antics on the football field..."
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Trivia question"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.sport.hockey",
+              "Re: Goalie Mask Update"
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Trivia question"
+            ],
+            [
+              "rec.sport.hockey",
+              "WC 93: Results, April 25"
+            ],
+            [
+              "rec.motorcycles",
+              "Cager antics on the football field..."
+            ],
+            [
+              "rec.sport.hockey",
+              "Re: Trivia question"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "pills for sneezing every spring",
+        "group": "sci.med",
+        "paraphrase": true,
+        "matches": 0,
+        "precision": {
+          "keyword": 0.0,
+          "semantic": 1.0,
+          "hybrid": 1.0
+        },
+        "top": {
+          "keyword": [],
+          "semantic": [
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Re: Any info. on Vasomotor Rhinitis"
+            ],
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Any info. on Vasomotor Rhinitis"
+            ]
+          ],
+          "hybrid": [
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Re: Any info. on Vasomotor Rhinitis"
+            ],
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Re: Opinions on Allergy (Hay Fever) shots?"
+            ],
+            [
+              "sci.med",
+              "Any info. on Vasomotor Rhinitis"
+            ]
+          ]
+        }
+      },
+      {
+        "query": "automobile will not start on a freezing morning",
+        "group": "rec.autos",
+        "paraphrase": true,
+        "matches": 0,
+        "precision": {
+          "keyword": 0.0,
+          "semantic": 0.2,
+          "hybrid": 0.2
+        },
+        "top": {
+          "keyword": [],
+          "semantic": [
+            [
+              "rec.motorcycles",
+              "Re: Ignition problem"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Its still cold, but..."
+            ],
+            [
+              "comp.sys.ibm.pc.hardware",
+              "Re: HELP: my pc freezes!"
+            ],
+            [
+              "sci.electronics",
+              "Re: Lead ACid Batteries Part 2!!!"
+            ],
+            [
+              "rec.autos",
+              "Re: electronic odometers (was: Used BMW Question ..... ???)"
+            ]
+          ],
+          "hybrid": [
+            [
+              "rec.motorcycles",
+              "Re: Ignition problem"
+            ],
+            [
+              "rec.motorcycles",
+              "Re: Its still cold, but..."
+            ],
+            [
+              "comp.sys.ibm.pc.hardware",
+              "Re: HELP: my pc freezes!"
+            ],
+            [
+              "sci.electronics",
+              "Re: Lead ACid Batteries Part 2!!!"
+            ],
+            [
+              "rec.autos",
+              "Re: electronic odometers (was: Used BMW Question ..... ???)"
+            ]
+          ]
+        }
+      }
+    ],
+    "ms": {
+      "keyword": 0.3727999865077436,
+      "semantic": 5.977099994197488,
+      "hybrid": 6.924900022568181,
+      "embed_question": 2.1915000106673688,
+      "matrix_product": 2.6649000064935535
+    }
+  },
+  "load": {
+    "oha": "1.17.0",
+    "clients": 50,
+    "runs": {
+      "old-1": {
+        "tool": "oha",
+        "requests": 1700,
+        "not_200": 0,
+        "rps": 116.54963063557257,
+        "p50_ms": 426.08040000000005,
+        "p95_ms": 443.0543,
+        "p99_ms": 670.0563000000001,
+        "seconds": 15,
+        "clients": 50,
+        "fresh_connections": true,
+        "one_search_ms": 7.445,
+        "workers": 1
+      },
+      "new-1": {
+        "tool": "oha",
+        "requests": 3003,
+        "not_200": 0,
+        "rps": 203.33432731606473,
+        "p50_ms": 243.9894,
+        "p95_ms": 263.2885,
+        "p99_ms": 307.0601,
+        "seconds": 15,
+        "clients": 50,
+        "fresh_connections": true,
+        "one_search_ms": 4.23,
+        "workers": 1
+      },
+      "old-4": {
+        "tool": "oha",
+        "requests": 5940,
+        "not_200": 0,
+        "rps": 399.2346292251679,
+        "p50_ms": 105.59060000000001,
+        "p95_ms": 302.81629999999996,
+        "p99_ms": 377.2025,
+        "seconds": 15,
+        "clients": 50,
+        "fresh_connections": true,
+        "one_search_ms": 7.635,
+        "workers": 4
+      },
+      "new-4": {
+        "tool": "oha",
+        "requests": 5454,
+        "not_200": 0,
+        "rps": 626.2506745627248,
+        "p50_ms": 108.8831,
+        "p95_ms": 183.9841,
+        "p99_ms": 238.25660000000002,
+        "seconds": 15,
+        "clients": 50,
+        "fresh_connections": true,
+        "one_search_ms": 4.33,
+        "workers": 4
+      }
+    },
+    "parts_ms": {
+      "search": 0.2824499970301986,
+      "files": 2.1064000175101683,
+      "snippets": 0.487149998662062
+    }
+  }
+}

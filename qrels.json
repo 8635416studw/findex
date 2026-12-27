@@ -8,5 +8,10 @@
   {"query": "jpeg image format", "group": "comp.graphics", "relevant": []},
   {"query": "\"for sale\" shipping", "group": "misc.forsale", "relevant": []},
   {"query": "doctor treatment patients", "group": "sci.med", "relevant": []},
-  {"query": "mac monitor apple", "group": "comp.sys.mac.hardware", "relevant": []}
+  {"query": "mac monitor apple", "group": "comp.sys.mac.hardware", "relevant": []},
+  {"query": "robbers took my two-wheeler", "group": "rec.motorcycles", "relevant": [], "paraphrase": true},
+  {"query": "lift-off was postponed", "group": "sci.space", "relevant": [], "paraphrase": true},
+  {"query": "goalkeeper with fast reflexes", "group": "rec.sport.hockey", "relevant": [], "paraphrase": true},
+  {"query": "pills for sneezing every spring", "group": "sci.med", "relevant": [], "paraphrase": true},
+  {"query": "automobile will not start on a freezing morning", "group": "rec.autos", "relevant": [], "paraphrase": true}
 ]

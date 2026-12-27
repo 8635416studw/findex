@@ -17,6 +17,12 @@ Operators must be UPPERCASE. Every word and phrase goes through the same
 tokenize() as the documents (NFC + casefold), so "NASA" finds "nasa".
 Nodes are frozen dataclasses: they compare by value (that is how the parser
 tests compare whole trees) and can be combined with &, |, ~.
+
+Every node can find its documents in two ways:
+
+    evaluate(index)  sorted lists of doc_ids, merged in Python (labs 02 and 03)
+    mask(index)      one True/False per document in a NumPy array (lab 08), so
+                     AND, OR and NOT are &, | and ~ on whole arrays
 """
 
 from __future__ import annotations
@@ -26,11 +32,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
+from numpy.typing import NDArray
+
+from findex.block import found_in
 from findex.search import difference, intersect, union
 from findex.tokenize import tokenize
 
 if TYPE_CHECKING:
     from findex.index import Index
+
+
+Mask = NDArray[np.bool_]
 
 
 class QuerySyntaxError(ValueError):
@@ -53,6 +66,10 @@ class Node:
         """Sorted doc_ids that match this (sub)query."""
         raise NotImplementedError
 
+    def mask(self, index: Index) -> Mask:
+        """mask[d] is True if document d matches this (sub)query."""
+        raise NotImplementedError
+
     def positive_terms(self) -> list[str]:
         """Terms that should add to the score (everything not under NOT)."""
         raise NotImplementedError
@@ -64,6 +81,11 @@ class Term(Node):
 
     def evaluate(self, index: Index) -> Sequence[int]:
         return index.doc_ids(self.term)
+
+    def mask(self, index: Index) -> Mask:
+        mask = np.zeros(index.num_docs, dtype=np.bool_)
+        mask[index.arrays(self.term)[0]] = True
+        return mask
 
     def positive_terms(self) -> list[str]:
         return [self.term]
@@ -98,6 +120,27 @@ class Phrase(Node):
                     break
         return out
 
+    def mask(self, index: Index) -> Mask:
+        if not index.has_positions:
+            raise ValueError("phrase queries need positions: rebuild with --positions")
+        # only documents that contain every word can contain the phrase
+        candidates = Term(self.terms[0]).mask(index)
+        for term in self.terms[1:]:
+            candidates &= Term(term).mask(index)
+        # a place in the corpus as ONE number: document * width + position. Word
+        # i has to stand i places after word 0, so its places are moved back by i
+        width = int(index.doc_len.max(initial=0)) + len(self.terms)
+        starts = np.empty(0, dtype=np.int64)
+        for i, term in enumerate(self.terms):
+            ids, tfs, positions = index.arrays(term)
+            document = np.repeat(ids, tfs)  # the document of every position
+            keep = candidates[document]
+            places = document[keep].astype(np.int64) * width + positions[keep] - i
+            starts = places if i == 0 else starts[found_in(starts, places)]
+        mask = np.zeros(index.num_docs, dtype=np.bool_)
+        mask[starts // width] = True
+        return mask
+
     def positive_terms(self) -> list[str]:
         return list(self.terms)
 
@@ -119,6 +162,9 @@ class And(Node):
             )
         return intersect(self.left.evaluate(index), self.right.evaluate(index))
 
+    def mask(self, index: Index) -> Mask:
+        return self.left.mask(index) & self.right.mask(index)
+
     def positive_terms(self) -> list[str]:
         return self.left.positive_terms() + self.right.positive_terms()
 
@@ -131,6 +177,9 @@ class Or(Node):
     def evaluate(self, index: Index) -> Sequence[int]:
         return union(self.left.evaluate(index), self.right.evaluate(index))
 
+    def mask(self, index: Index) -> Mask:
+        return self.left.mask(index) | self.right.mask(index)
+
     def positive_terms(self) -> list[str]:
         return self.left.positive_terms() + self.right.positive_terms()
 
@@ -141,6 +190,9 @@ class Not(Node):
 
     def evaluate(self, index: Index) -> Sequence[int]:
         return difference(index.all_doc_ids(), self.child.evaluate(index))
+
+    def mask(self, index: Index) -> Mask:
+        return ~self.child.mask(index)
 
     def positive_terms(self) -> list[str]:
         return []

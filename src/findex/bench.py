@@ -1,4 +1,4 @@
-"""Lab 02: all measurements for the README in one command.
+"""Lab 02: all measurements for the report in one command.
 
     uv run python -m findex.bench data/ --write-readme
 
@@ -9,7 +9,7 @@ It measures, on the same corpus:
   3. search (M2): merge vs set on the two most common and two rarest terms.
 
 With --write-readme the tables replace the block between
-<!-- BENCH:START --> and <!-- BENCH:END --> in README.md.
+<!-- BENCH:START --> and <!-- BENCH:END --> in docs/lab-reports.md.
 """
 
 from __future__ import annotations
@@ -255,14 +255,14 @@ def main(argv: list[str] | None = None) -> None:
     print(block)
 
     if args.write_readme:
-        readme = Path("README.md")
+        readme = Path("docs/lab-reports.md")
         text = readme.read_text(encoding="utf-8")
         if START not in text or END not in text:
-            sys.exit("README.md has no BENCH markers")
+            sys.exit("docs/lab-reports.md has no BENCH markers")
         before = text.split(START)[0]
         after = text.split(END, 1)[1]
         readme.write_text(before + block + after, encoding="utf-8")
-        print("\nREADME.md updated.")
+        print("\ndocs/lab-reports.md updated.")
 
 
 if __name__ == "__main__":

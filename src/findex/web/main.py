@@ -18,6 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Scope
 
+from findex.semantic.modes import load_semantic
+from findex.semantic.vectors import has_vectors
 from findex.store import load
 from findex.web import api, pages
 from findex.web.middleware import RequestLogMiddleware
@@ -34,8 +36,8 @@ API_PATHS = ("/search", "/docs", "/stats", "/health", "/openapi.json")
 
 DESCRIPTION = """\
 Full-text search over a corpus, built step by step in a Python course: my own
-inverted index, BM25 and TF-IDF ranking, and a small query language with AND,
-OR, NOT, "exact phrases" and parentheses.
+inverted index, BM25 and TF-IDF ranking, a small query language with AND, OR,
+NOT, "exact phrases" and parentheses, and search by meaning with embeddings.
 """
 
 
@@ -49,8 +51,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     anyio.to_thread.current_default_thread_limiter().total_tokens = settings.threads
     started = time.perf_counter()
-    index = load(settings.index_path)
+    # mmap: the numbers stay in the file, and all worker processes share them
+    index = load(settings.index_path, mmap=True)
     app.state.index = index
+    app.state.semantic = None
+    if has_vectors(settings.index_path):
+        app.state.semantic = load_semantic(
+            index, settings.index_path, settings.model_root
+        )
     log.info(
         "index loaded",
         extra={
@@ -58,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 "path": str(settings.index_path),
                 "documents": index.num_docs,
                 "terms": len(index),
+                "semantic": app.state.semantic is not None,
                 "seconds": round(time.perf_counter() - started, 2),
             }
         },
@@ -65,7 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         yield
     finally:
-        app.state.index = None
+        app.state.index = app.state.semantic = None
         index.close()
         log.info("index closed")
 

@@ -30,7 +30,13 @@ ARG INDEX_LIMIT=0
 RUN PYTHONPATH=src .venv/bin/python -m findex index data/20news \
     --out index.bin --positions --workers 2 --limit ${INDEX_LIMIT}
 
-# 4. findex itself, as a normal installed package
+# 4. the vectors. Making them takes minutes on a laptop, so they come from the
+#    repository; the model is downloaded because it has to read the questions
+COPY vectors vectors
+RUN PYTHONPATH=src .venv/bin/python -m findex embed index.bin \
+    --unpack vectors/20news.npz
+
+# 5. findex itself, as a normal installed package
 COPY README.md ./
 RUN uv sync --frozen --no-editable
 
@@ -39,11 +45,15 @@ FROM python:3.13-slim
 RUN useradd --create-home --uid 10001 findex
 WORKDIR /app
 COPY --from=build /app/data data
-COPY --from=build /app/index.bin index.bin
+COPY --from=build /app/index.* ./
 COPY --from=build /app/.venv .venv
+# OPENBLAS_NUM_THREADS: NumPy would start a thread for every CPU of the host, but
+# the container gets a small part of one
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
+    OPENBLAS_NUM_THREADS=1 \
     INDEX_PATH=/app/index.bin \
+    MODEL_ROOT=/app/data/models \
     CORPUS_NAME="Usenet posts from 1993"
 USER findex
 EXPOSE 8000

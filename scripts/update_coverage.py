@@ -1,4 +1,4 @@
-"""Run the test suite with coverage and write the numbers into README.md.
+"""Run the test suite with coverage and write the numbers into docs/lab-reports.md.
 
     uv run python scripts/update_coverage.py
 
@@ -51,14 +51,14 @@ def main() -> None:
             END,
         ]
     )
-    readme = Path("README.md")
+    readme = Path("docs/lab-reports.md")
     text = readme.read_text(encoding="utf-8")
     if START not in text or END not in text:
-        sys.exit("README.md has no COVERAGE markers")
+        sys.exit("docs/lab-reports.md has no COVERAGE markers")
     readme.write_text(
         text.split(START)[0] + block + text.split(END, 1)[1], encoding="utf-8"
     )
-    print(f"\ntotal coverage {total:.0f}% -> README.md updated.")
+    print(f"\ntotal coverage {total:.0f}% -> docs/lab-reports.md updated.")
 
 
 if __name__ == "__main__":
