@@ -1,0 +1,491 @@
+<?xml version="1.0" standalone="no"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg version="1.1" width="1200" height="1082" onload="init(evt)" viewBox="0 0 1200 1082" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:fg="http://github.com/jonhoo/inferno"><!--Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples.--><!--NOTES: --><defs><linearGradient id="background" y1="0" y2="1" x1="0" x2="0"><stop stop-color="#eeeeee" offset="5%"/><stop stop-color="#eeeeb0" offset="95%"/></linearGradient></defs><style type="text/css">
+text { font-family:monospace; font-size:12px }
+#title { text-anchor:middle; font-size:17px; }
+#matched { text-anchor:end; }
+#search { text-anchor:end; opacity:0.1; cursor:pointer; }
+#search:hover, #search.show { opacity:1; }
+#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+#unzoom { cursor:pointer; }
+#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+.hide { display:none; }
+.parent { opacity:0.5; }
+</style><script type="text/ecmascript"><![CDATA[
+        var nametype = 'Function:';
+        var fontsize = 12;
+        var fontwidth = 0.59;
+        var xpad = 10;
+        var inverted = true;
+        var searchcolor = 'rgb(230,0,230)';
+        var fluiddrawing = true;
+        var truncate_text_right = false;
+    ]]><![CDATA["use strict";
+var details, searchbtn, unzoombtn, matchedtxt, svg, searching, frames, known_font_width;
+function init(evt) {
+    details = document.getElementById("details").firstChild;
+    searchbtn = document.getElementById("search");
+    unzoombtn = document.getElementById("unzoom");
+    matchedtxt = document.getElementById("matched");
+    svg = document.getElementsByTagName("svg")[0];
+    frames = document.getElementById("frames");
+    known_font_width = get_monospace_width(frames);
+    total_samples = parseInt(frames.attributes.total_samples.value);
+    searching = 0;
+
+    // Use GET parameters to restore a flamegraph's state.
+    var restore_state = function() {
+        var params = get_params();
+        if (params.x && params.y)
+            zoom(find_group(document.querySelector('[*|x="' + params.x + '"][y="' + params.y + '"]')));
+        if (params.s)
+            search(params.s);
+    };
+
+    if (fluiddrawing) {
+        // Make width dynamic so the SVG fits its parent's width.
+        svg.removeAttribute("width");
+        // Edge requires us to have a viewBox that gets updated with size changes.
+        var isEdge = /Edge\/\d./i.test(navigator.userAgent);
+        if (!isEdge) {
+            svg.removeAttribute("viewBox");
+        }
+        var update_for_width_change = function() {
+            if (isEdge) {
+                svg.attributes.viewBox.value = "0 0 " + svg.width.baseVal.value + " " + svg.height.baseVal.value;
+            }
+
+            // Keep consistent padding on left and right of frames container.
+            frames.attributes.width.value = svg.width.baseVal.value - xpad * 2;
+
+            // Text truncation needs to be adjusted for the current width.
+            update_text_for_elements(frames.children);
+
+            // Keep search elements at a fixed distance from right edge.
+            var svgWidth = svg.width.baseVal.value;
+            searchbtn.attributes.x.value = svgWidth - xpad;
+            matchedtxt.attributes.x.value = svgWidth - xpad;
+        };
+        window.addEventListener('resize', function() {
+            update_for_width_change();
+        });
+        // This needs to be done asynchronously for Safari to work.
+        setTimeout(function() {
+            unzoom();
+            update_for_width_change();
+            restore_state();
+        }, 0);
+    } else {
+        restore_state();
+    }
+}
+// event listeners
+window.addEventListener("click", function(e) {
+    var target = find_group(e.target);
+    if (target) {
+        if (target.nodeName == "a") {
+            if (e.ctrlKey === false) return;
+            e.preventDefault();
+        }
+        if (target.classList.contains("parent")) unzoom();
+        zoom(target);
+
+        // set parameters for zoom state
+        var el = target.querySelector("rect");
+        if (el && el.attributes && el.attributes.y && el.attributes["fg:x"]) {
+            var params = get_params()
+            params.x = el.attributes["fg:x"].value;
+            params.y = el.attributes.y.value;
+            history.replaceState(null, null, parse_params(params));
+        }
+    }
+    else if (e.target.id == "unzoom") {
+        unzoom();
+
+        // remove zoom state
+        var params = get_params();
+        if (params.x) delete params.x;
+        if (params.y) delete params.y;
+        history.replaceState(null, null, parse_params(params));
+    }
+    else if (e.target.id == "search") search_prompt();
+}, false)
+// mouse-over for info
+// show
+window.addEventListener("mouseover", function(e) {
+    var target = find_group(e.target);
+    if (target) details.nodeValue = nametype + " " + g_to_text(target);
+}, false)
+// clear
+window.addEventListener("mouseout", function(e) {
+    var target = find_group(e.target);
+    if (target) details.nodeValue = ' ';
+}, false)
+// ctrl-F for search
+window.addEventListener("keydown",function (e) {
+    if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+        e.preventDefault();
+        search_prompt();
+    }
+}, false)
+// functions
+function get_params() {
+    var params = {};
+    var paramsarr = window.location.search.substr(1).split('&');
+    for (var i = 0; i < paramsarr.length; ++i) {
+        var tmp = paramsarr[i].split("=");
+        if (!tmp[0] || !tmp[1]) continue;
+        params[tmp[0]]  = decodeURIComponent(tmp[1]);
+    }
+    return params;
+}
+function parse_params(params) {
+    var uri = "?";
+    for (var key in params) {
+        uri += key + '=' + encodeURIComponent(params[key]) + '&';
+    }
+    if (uri.slice(-1) == "&")
+        uri = uri.substring(0, uri.length - 1);
+    if (uri == '?')
+        uri = window.location.href.split('?')[0];
+    return uri;
+}
+function find_child(node, selector) {
+    var children = node.querySelectorAll(selector);
+    if (children.length) return children[0];
+    return;
+}
+function find_group(node) {
+    var parent = node.parentElement;
+    if (!parent) return;
+    if (parent.id == "frames") return node;
+    return find_group(parent);
+}
+function orig_save(e, attr, val) {
+    if (e.attributes["fg:orig_" + attr] != undefined) return;
+    if (e.attributes[attr] == undefined) return;
+    if (val == undefined) val = e.attributes[attr].value;
+    e.setAttribute("fg:orig_" + attr, val);
+}
+function orig_load(e, attr) {
+    if (e.attributes["fg:orig_"+attr] == undefined) return;
+    e.attributes[attr].value = e.attributes["fg:orig_" + attr].value;
+    e.removeAttribute("fg:orig_" + attr);
+}
+function g_to_text(e) {
+    var text = find_child(e, "title").firstChild.nodeValue;
+    return (text)
+}
+function g_to_func(e) {
+    var func = g_to_text(e);
+    // if there's any manipulation we want to do to the function
+    // name before it's searched, do it here before returning.
+    return (func);
+}
+function get_monospace_width(frames) {
+    // Given the id="frames" element, return the width of text characters if
+    // this is a monospace font, otherwise return 0.
+    text = find_child(frames.children[0], "text");
+    originalContent = text.textContent;
+    text.textContent = "!";
+    bangWidth = text.getComputedTextLength();
+    text.textContent = "W";
+    wWidth = text.getComputedTextLength();
+    text.textContent = originalContent;
+    if (bangWidth === wWidth) {
+        return bangWidth;
+    } else {
+        return 0;
+    }
+}
+function update_text_for_elements(elements) {
+    // In order to render quickly in the browser, you want to do one pass of
+    // reading attributes, and one pass of mutating attributes. See
+    // https://web.dev/avoid-large-complex-layouts-and-layout-thrashing/ for details.
+
+    // Fall back to inefficient calculation, if we're variable-width font.
+    // TODO This should be optimized somehow too.
+    if (known_font_width === 0) {
+        for (var i = 0; i < elements.length; i++) {
+            update_text(elements[i]);
+        }
+        return;
+    }
+
+    var textElemNewAttributes = [];
+    for (var i = 0; i < elements.length; i++) {
+        var e = elements[i];
+        var r = find_child(e, "rect");
+        var t = find_child(e, "text");
+        var w = parseFloat(r.attributes.width.value) * frames.attributes.width.value / 100 - 3;
+        var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+        var newX = format_percent((parseFloat(r.attributes.x.value) + (100 * 3 / frames.attributes.width.value)));
+
+        // Smaller than this size won't fit anything
+        if (w < 2 * known_font_width) {
+            textElemNewAttributes.push([newX, ""]);
+            continue;
+        }
+
+        // Fit in full text width
+        if (txt.length * known_font_width < w) {
+            textElemNewAttributes.push([newX, txt]);
+            continue;
+        }
+
+        var substringLength = Math.floor(w / known_font_width) - 2;
+        if (truncate_text_right) {
+            // Truncate the right side of the text.
+            textElemNewAttributes.push([newX, txt.substring(0, substringLength) + ".."]);
+            continue;
+        } else {
+            // Truncate the left side of the text.
+            textElemNewAttributes.push([newX, ".." + txt.substring(txt.length - substringLength, txt.length)]);
+            continue;
+        }
+    }
+
+    console.assert(textElemNewAttributes.length === elements.length, "Resize failed, please file a bug at https://github.com/jonhoo/inferno/");
+
+    // Now that we know new textContent, set it all in one go so we don't refresh a bazillion times.
+    for (var i = 0; i < elements.length; i++) {
+        var e = elements[i];
+        var values = textElemNewAttributes[i];
+        var t = find_child(e, "text");
+        t.attributes.x.value = values[0];
+        t.textContent = values[1];
+    }
+}
+
+function update_text(e) {
+    var r = find_child(e, "rect");
+    var t = find_child(e, "text");
+    var w = parseFloat(r.attributes.width.value) * frames.attributes.width.value / 100 - 3;
+    var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+    t.attributes.x.value = format_percent((parseFloat(r.attributes.x.value) + (100 * 3 / frames.attributes.width.value)));
+
+    // Smaller than this size won't fit anything
+    if (w < 2 * fontsize * fontwidth) {
+        t.textContent = "";
+        return;
+    }
+    t.textContent = txt;
+    // Fit in full text width
+    if (t.getComputedTextLength() < w)
+        return;
+    if (truncate_text_right) {
+        // Truncate the right side of the text.
+        for (var x = txt.length - 2; x > 0; x--) {
+            if (t.getSubStringLength(0, x + 2) <= w) {
+                t.textContent = txt.substring(0, x) + "..";
+                return;
+            }
+        }
+    } else {
+        // Truncate the left side of the text.
+        for (var x = 2; x < txt.length; x++) {
+            if (t.getSubStringLength(x - 2, txt.length) <= w) {
+                t.textContent = ".." + txt.substring(x, txt.length);
+                return;
+            }
+        }
+    }
+    t.textContent = "";
+}
+// zoom
+function zoom_reset(e) {
+    if (e.tagName == "rect") {
+        e.attributes.x.value = format_percent(100 * parseInt(e.attributes["fg:x"].value) / total_samples);
+        e.attributes.width.value = format_percent(100 * parseInt(e.attributes["fg:w"].value) / total_samples);
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i < c.length; i++) {
+        zoom_reset(c[i]);
+    }
+}
+function zoom_child(e, x, zoomed_width_samples) {
+    if (e.tagName == "text") {
+        var parent_x = parseFloat(find_child(e.parentNode, "rect[x]").attributes.x.value);
+        e.attributes.x.value = format_percent(parent_x + (100 * 3 / frames.attributes.width.value));
+    } else if (e.tagName == "rect") {
+        e.attributes.x.value = format_percent(100 * (parseInt(e.attributes["fg:x"].value) - x) / zoomed_width_samples);
+        e.attributes.width.value = format_percent(100 * parseInt(e.attributes["fg:w"].value) / zoomed_width_samples);
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i < c.length; i++) {
+        zoom_child(c[i], x, zoomed_width_samples);
+    }
+}
+function zoom_parent(e) {
+    if (e.attributes) {
+        if (e.attributes.x != undefined) {
+            e.attributes.x.value = "0.0%";
+        }
+        if (e.attributes.width != undefined) {
+            e.attributes.width.value = "100.0%";
+        }
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i < c.length; i++) {
+        zoom_parent(c[i]);
+    }
+}
+function zoom(node) {
+    var attr = find_child(node, "rect").attributes;
+    var width = parseInt(attr["fg:w"].value);
+    var xmin = parseInt(attr["fg:x"].value);
+    var xmax = xmin + width;
+    var ymin = parseFloat(attr.y.value);
+    unzoombtn.classList.remove("hide");
+    var el = frames.children;
+    var to_update_text = [];
+    for (var i = 0; i < el.length; i++) {
+        var e = el[i];
+        var a = find_child(e, "rect").attributes;
+        var ex = parseInt(a["fg:x"].value);
+        var ew = parseInt(a["fg:w"].value);
+        // Is it an ancestor
+        if (!inverted) {
+            var upstack = parseFloat(a.y.value) > ymin;
+        } else {
+            var upstack = parseFloat(a.y.value) < ymin;
+        }
+        if (upstack) {
+            // Direct ancestor
+            if (ex <= xmin && (ex+ew) >= xmax) {
+                e.classList.add("parent");
+                zoom_parent(e);
+                to_update_text.push(e);
+            }
+            // not in current path
+            else
+                e.classList.add("hide");
+        }
+        // Children maybe
+        else {
+            // no common path
+            if (ex < xmin || ex >= xmax) {
+                e.classList.add("hide");
+            }
+            else {
+                zoom_child(e, xmin, width);
+                to_update_text.push(e);
+            }
+        }
+    }
+    update_text_for_elements(to_update_text);
+}
+function unzoom() {
+    unzoombtn.classList.add("hide");
+    var el = frames.children;
+    for(var i = 0; i < el.length; i++) {
+        el[i].classList.remove("parent");
+        el[i].classList.remove("hide");
+        zoom_reset(el[i]);
+    }
+    update_text_for_elements(el);
+}
+// search
+function reset_search() {
+    var el = document.querySelectorAll("#frames rect");
+    for (var i = 0; i < el.length; i++) {
+        orig_load(el[i], "fill")
+    }
+    var params = get_params();
+    delete params.s;
+    history.replaceState(null, null, parse_params(params));
+}
+function search_prompt() {
+    if (!searching) {
+        var term = prompt("Enter a search term (regexp " +
+            "allowed, eg: ^ext4_)", "");
+        if (term != null) {
+            search(term)
+        }
+    } else {
+        reset_search();
+        searching = 0;
+        searchbtn.classList.remove("show");
+        searchbtn.firstChild.nodeValue = "Search"
+        matchedtxt.classList.add("hide");
+        matchedtxt.firstChild.nodeValue = ""
+    }
+}
+function search(term) {
+    var re = new RegExp(term);
+    var el = frames.children;
+    var matches = new Object();
+    var maxwidth = 0;
+    for (var i = 0; i < el.length; i++) {
+        var e = el[i];
+        // Skip over frames which are either not visible, or below the zoomed-to frame
+        if (e.classList.contains("hide") || e.classList.contains("parent")) {
+            continue;
+        }
+        var func = g_to_func(e);
+        var rect = find_child(e, "rect");
+        if (func == null || rect == null)
+            continue;
+        // Save max width. Only works as we have a root frame
+        var w = parseInt(rect.attributes["fg:w"].value);
+        if (w > maxwidth)
+            maxwidth = w;
+        if (func.match(re)) {
+            // highlight
+            var x = parseInt(rect.attributes["fg:x"].value);
+            orig_save(rect, "fill");
+            rect.attributes.fill.value = searchcolor;
+            // remember matches
+            if (matches[x] == undefined) {
+                matches[x] = w;
+            } else {
+                if (w > matches[x]) {
+                    // overwrite with parent
+                    matches[x] = w;
+                }
+            }
+            searching = 1;
+        }
+    }
+    if (!searching)
+        return;
+    var params = get_params();
+    params.s = term;
+    history.replaceState(null, null, parse_params(params));
+
+    searchbtn.classList.add("show");
+    searchbtn.firstChild.nodeValue = "Reset Search";
+    // calculate percent matched, excluding vertical overlap
+    var count = 0;
+    var lastx = -1;
+    var lastw = 0;
+    var keys = Array();
+    for (k in matches) {
+        if (matches.hasOwnProperty(k))
+            keys.push(k);
+    }
+    // sort the matched frames by their x location
+    // ascending, then width descending
+    keys.sort(function(a, b){
+        return a - b;
+    });
+    // Step through frames saving only the biggest bottom-up frames
+    // thanks to the sort order. This relies on the tree property
+    // where children are always smaller than their parents.
+    for (var k in keys) {
+        var x = parseInt(keys[k]);
+        var w = matches[keys[k]];
+        if (x >= lastx + lastw) {
+            count += w;
+            lastx = x;
+            lastw = w;
+        }
+    }
+    // display matched percent
+    matchedtxt.classList.remove("hide");
+    var pct = 100 * count / maxwidth;
+    if (pct != 100) pct = pct.toFixed(1);
+    matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+}
+function format_percent(n) {
+    return n.toFixed(4) + "%";
+}
+]]></script><rect x="0" y="0" width="100%" height="1082" fill="url(#background)"/><text id="title" fill="rgb(0,0,0)" x="50.0000%" y="24.00">findex before-index, 200 samples per second</text><text id="details" fill="rgb(0,0,0)" x="10" y="40.00"> </text><text id="unzoom" class="hide" fill="rgb(0,0,0)" x="10" y="24.00">Reset Zoom</text><text id="search" fill="rgb(0,0,0)" x="1190" y="24.00">Search</text><text id="matched" fill="rgb(0,0,0)" x="1190" y="1071.00"> </text><svg id="frames" x="10" width="1180" total_samples="5015"><g><title>TextColumn.render (rich\progress.py:635) (10 samples, 0.20%)</title><rect x="0.2792%" y="244" width="0.1994%" height="15" fill="rgb(227,0,7)" fg:x="14" fg:w="10"/><text x="0.5292%" y="254.50"></text></g><g><title>Text.from_markup (rich\text.py:259) (9 samples, 0.18%)</title><rect x="0.2991%" y="260" width="0.1795%" height="15" fill="rgb(217,0,24)" fg:x="15" fg:w="9"/><text x="0.5491%" y="270.50"></text></g><g><title>render (rich\markup.py:106) (8 samples, 0.16%)</title><rect x="0.3190%" y="276" width="0.1595%" height="15" fill="rgb(221,193,54)" fg:x="16" fg:w="8"/><text x="0.5690%" y="286.50"></text></g><g><title>Progress.make_tasks_table.&lt;locals&gt;.&lt;genexpr&gt; (rich\progress.py:1584) (16 samples, 0.32%)</title><rect x="0.1795%" y="212" width="0.3190%" height="15" fill="rgb(248,212,6)" fg:x="9" fg:w="16"/><text x="0.4295%" y="222.50"></text></g><g><title>ProgressColumn.__call__ (rich\progress.py:521) (16 samples, 0.32%)</title><rect x="0.1795%" y="228" width="0.3190%" height="15" fill="rgb(208,68,35)" fg:x="9" fg:w="16"/><text x="0.4295%" y="238.50"></text></g><g><title>Live.renderable (rich\live.py:214) (24 samples, 0.48%)</title><rect x="0.1196%" y="132" width="0.4786%" height="15" fill="rgb(232,128,0)" fg:x="6" fg:w="24"/><text x="0.3696%" y="142.50"></text></g><g><title>Live.get_renderable (rich\live.py:103) (24 samples, 0.48%)</title><rect x="0.1196%" y="148" width="0.4786%" height="15" fill="rgb(207,160,47)" fg:x="6" fg:w="24"/><text x="0.3696%" y="158.50"></text></g><g><title>Progress.get_renderable (rich\progress.py:1552) (24 samples, 0.48%)</title><rect x="0.1196%" y="164" width="0.4786%" height="15" fill="rgb(228,23,34)" fg:x="6" fg:w="24"/><text x="0.3696%" y="174.50"></text></g><g><title>Progress.get_renderables (rich\progress.py:1557) (24 samples, 0.48%)</title><rect x="0.1196%" y="180" width="0.4786%" height="15" fill="rgb(218,30,26)" fg:x="6" fg:w="24"/><text x="0.3696%" y="190.50"></text></g><g><title>Progress.make_tasks_table (rich\progress.py:1562) (24 samples, 0.48%)</title><rect x="0.1196%" y="196" width="0.4786%" height="15" fill="rgb(220,122,19)" fg:x="6" fg:w="24"/><text x="0.3696%" y="206.50"></text></g><g><title>Thread._bootstrap (threading.py:1001) (31 samples, 0.62%)</title><rect x="0.0000%" y="68" width="0.6181%" height="15" fill="rgb(250,228,42)" fg:x="0" fg:w="31"/><text x="0.2500%" y="78.50"></text></g><g><title>Thread._bootstrap_inner (threading.py:1028) (31 samples, 0.62%)</title><rect x="0.0000%" y="84" width="0.6181%" height="15" fill="rgb(240,193,28)" fg:x="0" fg:w="31"/><text x="0.2500%" y="94.50"></text></g><g><title>_RefreshThread.run (rich\live.py:34) (31 samples, 0.62%)</title><rect x="0.0000%" y="100" width="0.6181%" height="15" fill="rgb(216,20,37)" fg:x="0" fg:w="31"/><text x="0.2500%" y="110.50"></text></g><g><title>Live.refresh (rich\live.py:244) (26 samples, 0.52%)</title><rect x="0.0997%" y="116" width="0.5184%" height="15" fill="rgb(206,188,39)" fg:x="5" fg:w="26"/><text x="0.3497%" y="126.50"></text></g><g><title>_get_module_details (&lt;frozen runpy&gt;:105) (13 samples, 0.26%)</title><rect x="0.6979%" y="84" width="0.2592%" height="15" fill="rgb(217,207,13)" fg:x="35" fg:w="13"/><text x="0.9479%" y="94.50"></text></g><g><title>_get_module_details (&lt;frozen runpy&gt;:105) (13 samples, 0.26%)</title><rect x="0.6979%" y="100" width="0.2592%" height="15" fill="rgb(231,73,38)" fg:x="35" fg:w="13"/><text x="0.9479%" y="110.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (13 samples, 0.26%)</title><rect x="0.6979%" y="116" width="0.2592%" height="15" fill="rgb(225,20,46)" fg:x="35" fg:w="13"/><text x="0.9479%" y="126.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (13 samples, 0.26%)</title><rect x="0.6979%" y="132" width="0.2592%" height="15" fill="rgb(210,31,41)" fg:x="35" fg:w="13"/><text x="0.9479%" y="142.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (13 samples, 0.26%)</title><rect x="0.6979%" y="148" width="0.2592%" height="15" fill="rgb(221,200,47)" fg:x="35" fg:w="13"/><text x="0.9479%" y="158.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (13 samples, 0.26%)</title><rect x="0.6979%" y="164" width="0.2592%" height="15" fill="rgb(226,26,5)" fg:x="35" fg:w="13"/><text x="0.9479%" y="174.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (12 samples, 0.24%)</title><rect x="0.7178%" y="180" width="0.2393%" height="15" fill="rgb(249,33,26)" fg:x="36" fg:w="12"/><text x="0.9678%" y="190.50"></text></g><g><title>&lt;module&gt; (findex\__init__.py:1) (12 samples, 0.24%)</title><rect x="0.7178%" y="196" width="0.2393%" height="15" fill="rgb(235,183,28)" fg:x="36" fg:w="12"/><text x="0.9678%" y="206.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (12 samples, 0.24%)</title><rect x="0.7178%" y="212" width="0.2393%" height="15" fill="rgb(221,5,38)" fg:x="36" fg:w="12"/><text x="0.9678%" y="222.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (12 samples, 0.24%)</title><rect x="0.7178%" y="228" width="0.2393%" height="15" fill="rgb(247,18,42)" fg:x="36" fg:w="12"/><text x="0.9678%" y="238.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (12 samples, 0.24%)</title><rect x="0.7178%" y="244" width="0.2393%" height="15" fill="rgb(241,131,45)" fg:x="36" fg:w="12"/><text x="0.9678%" y="254.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (12 samples, 0.24%)</title><rect x="0.7178%" y="260" width="0.2393%" height="15" fill="rgb(249,31,29)" fg:x="36" fg:w="12"/><text x="0.9678%" y="270.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (12 samples, 0.24%)</title><rect x="0.7178%" y="276" width="0.2393%" height="15" fill="rgb(225,111,53)" fg:x="36" fg:w="12"/><text x="0.9678%" y="286.50"></text></g><g><title>&lt;module&gt; (findex\corpus.py:1) (12 samples, 0.24%)</title><rect x="0.7178%" y="292" width="0.2393%" height="15" fill="rgb(238,160,17)" fg:x="36" fg:w="12"/><text x="0.9678%" y="302.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (12 samples, 0.24%)</title><rect x="0.7178%" y="308" width="0.2393%" height="15" fill="rgb(214,148,48)" fg:x="36" fg:w="12"/><text x="0.9678%" y="318.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (12 samples, 0.24%)</title><rect x="0.7178%" y="324" width="0.2393%" height="15" fill="rgb(232,36,49)" fg:x="36" fg:w="12"/><text x="0.9678%" y="334.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (11 samples, 0.22%)</title><rect x="0.7378%" y="340" width="0.2193%" height="15" fill="rgb(209,103,24)" fg:x="37" fg:w="11"/><text x="0.9878%" y="350.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (11 samples, 0.22%)</title><rect x="0.7378%" y="356" width="0.2193%" height="15" fill="rgb(229,88,8)" fg:x="37" fg:w="11"/><text x="0.9878%" y="366.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (11 samples, 0.22%)</title><rect x="0.7378%" y="372" width="0.2193%" height="15" fill="rgb(213,181,19)" fg:x="37" fg:w="11"/><text x="0.9878%" y="382.50"></text></g><g><title>_TypedDictMeta.__new__ (typing.py:3168) (9 samples, 0.18%)</title><rect x="1.0369%" y="996" width="0.1795%" height="15" fill="rgb(254,191,54)" fg:x="52" fg:w="9"/><text x="1.2869%" y="1006.50"></text></g><g><title>_type_check (typing.py:173) (9 samples, 0.18%)</title><rect x="1.0369%" y="1012" width="0.1795%" height="15" fill="rgb(241,83,37)" fg:x="52" fg:w="9"/><text x="1.2869%" y="1022.50"></text></g><g><title>_type_convert (typing.py:164) (8 samples, 0.16%)</title><rect x="1.0568%" y="1028" width="0.1595%" height="15" fill="rgb(233,36,39)" fg:x="53" fg:w="8"/><text x="1.3068%" y="1038.50"></text></g><g><title>ForwardRef.__init__ (typing.py:1026) (8 samples, 0.16%)</title><rect x="1.0568%" y="1044" width="0.1595%" height="15" fill="rgb(226,3,54)" fg:x="53" fg:w="8"/><text x="1.3068%" y="1054.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (14 samples, 0.28%)</title><rect x="0.9571%" y="516" width="0.2792%" height="15" fill="rgb(245,192,40)" fg:x="48" fg:w="14"/><text x="1.2071%" y="526.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (14 samples, 0.28%)</title><rect x="0.9571%" y="532" width="0.2792%" height="15" fill="rgb(238,167,29)" fg:x="48" fg:w="14"/><text x="1.2071%" y="542.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (14 samples, 0.28%)</title><rect x="0.9571%" y="548" width="0.2792%" height="15" fill="rgb(232,182,51)" fg:x="48" fg:w="14"/><text x="1.2071%" y="558.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (14 samples, 0.28%)</title><rect x="0.9571%" y="564" width="0.2792%" height="15" fill="rgb(231,60,39)" fg:x="48" fg:w="14"/><text x="1.2071%" y="574.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (13 samples, 0.26%)</title><rect x="0.9771%" y="580" width="0.2592%" height="15" fill="rgb(208,69,12)" fg:x="49" fg:w="13"/><text x="1.2271%" y="590.50"></text></g><g><title>&lt;module&gt; (pydantic\_migration.py:1) (13 samples, 0.26%)</title><rect x="0.9771%" y="596" width="0.2592%" height="15" fill="rgb(235,93,37)" fg:x="49" fg:w="13"/><text x="1.2271%" y="606.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (13 samples, 0.26%)</title><rect x="0.9771%" y="612" width="0.2592%" height="15" fill="rgb(213,116,39)" fg:x="49" fg:w="13"/><text x="1.2271%" y="622.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (13 samples, 0.26%)</title><rect x="0.9771%" y="628" width="0.2592%" height="15" fill="rgb(222,207,29)" fg:x="49" fg:w="13"/><text x="1.2271%" y="638.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (13 samples, 0.26%)</title><rect x="0.9771%" y="644" width="0.2592%" height="15" fill="rgb(206,96,30)" fg:x="49" fg:w="13"/><text x="1.2271%" y="654.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (13 samples, 0.26%)</title><rect x="0.9771%" y="660" width="0.2592%" height="15" fill="rgb(218,138,4)" fg:x="49" fg:w="13"/><text x="1.2271%" y="670.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (13 samples, 0.26%)</title><rect x="0.9771%" y="676" width="0.2592%" height="15" fill="rgb(250,191,14)" fg:x="49" fg:w="13"/><text x="1.2271%" y="686.50"></text></g><g><title>&lt;module&gt; (pydantic\warnings.py:1) (13 samples, 0.26%)</title><rect x="0.9771%" y="692" width="0.2592%" height="15" fill="rgb(239,60,40)" fg:x="49" fg:w="13"/><text x="1.2271%" y="702.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (13 samples, 0.26%)</title><rect x="0.9771%" y="708" width="0.2592%" height="15" fill="rgb(206,27,48)" fg:x="49" fg:w="13"/><text x="1.2271%" y="718.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (13 samples, 0.26%)</title><rect x="0.9771%" y="724" width="0.2592%" height="15" fill="rgb(225,35,8)" fg:x="49" fg:w="13"/><text x="1.2271%" y="734.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (13 samples, 0.26%)</title><rect x="0.9771%" y="740" width="0.2592%" height="15" fill="rgb(250,213,24)" fg:x="49" fg:w="13"/><text x="1.2271%" y="750.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (13 samples, 0.26%)</title><rect x="0.9771%" y="756" width="0.2592%" height="15" fill="rgb(247,123,22)" fg:x="49" fg:w="13"/><text x="1.2271%" y="766.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (13 samples, 0.26%)</title><rect x="0.9771%" y="772" width="0.2592%" height="15" fill="rgb(231,138,38)" fg:x="49" fg:w="13"/><text x="1.2271%" y="782.50"></text></g><g><title>&lt;module&gt; (pydantic\version.py:1) (13 samples, 0.26%)</title><rect x="0.9771%" y="788" width="0.2592%" height="15" fill="rgb(231,145,46)" fg:x="49" fg:w="13"/><text x="1.2271%" y="798.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (13 samples, 0.26%)</title><rect x="0.9771%" y="804" width="0.2592%" height="15" fill="rgb(251,118,11)" fg:x="49" fg:w="13"/><text x="1.2271%" y="814.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (13 samples, 0.26%)</title><rect x="0.9771%" y="820" width="0.2592%" height="15" fill="rgb(217,147,25)" fg:x="49" fg:w="13"/><text x="1.2271%" y="830.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (13 samples, 0.26%)</title><rect x="0.9771%" y="836" width="0.2592%" height="15" fill="rgb(247,81,37)" fg:x="49" fg:w="13"/><text x="1.2271%" y="846.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (13 samples, 0.26%)</title><rect x="0.9771%" y="852" width="0.2592%" height="15" fill="rgb(209,12,38)" fg:x="49" fg:w="13"/><text x="1.2271%" y="862.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (13 samples, 0.26%)</title><rect x="0.9771%" y="868" width="0.2592%" height="15" fill="rgb(227,1,9)" fg:x="49" fg:w="13"/><text x="1.2271%" y="878.50"></text></g><g><title>&lt;module&gt; (pydantic_core\__init__.py:1) (13 samples, 0.26%)</title><rect x="0.9771%" y="884" width="0.2592%" height="15" fill="rgb(248,47,43)" fg:x="49" fg:w="13"/><text x="1.2271%" y="894.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (13 samples, 0.26%)</title><rect x="0.9771%" y="900" width="0.2592%" height="15" fill="rgb(221,10,30)" fg:x="49" fg:w="13"/><text x="1.2271%" y="910.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (13 samples, 0.26%)</title><rect x="0.9771%" y="916" width="0.2592%" height="15" fill="rgb(210,229,1)" fg:x="49" fg:w="13"/><text x="1.2271%" y="926.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (13 samples, 0.26%)</title><rect x="0.9771%" y="932" width="0.2592%" height="15" fill="rgb(222,148,37)" fg:x="49" fg:w="13"/><text x="1.2271%" y="942.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (13 samples, 0.26%)</title><rect x="0.9771%" y="948" width="0.2592%" height="15" fill="rgb(234,67,33)" fg:x="49" fg:w="13"/><text x="1.2271%" y="958.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (12 samples, 0.24%)</title><rect x="0.9970%" y="964" width="0.2393%" height="15" fill="rgb(247,98,35)" fg:x="50" fg:w="12"/><text x="1.2470%" y="974.50"></text></g><g><title>&lt;module&gt; (pydantic_core\core_schema.py:1) (12 samples, 0.24%)</title><rect x="0.9970%" y="980" width="0.2393%" height="15" fill="rgb(247,138,52)" fg:x="50" fg:w="12"/><text x="1.2470%" y="990.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (18 samples, 0.36%)</title><rect x="0.9571%" y="420" width="0.3589%" height="15" fill="rgb(213,79,30)" fg:x="48" fg:w="18"/><text x="1.2071%" y="430.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (18 samples, 0.36%)</title><rect x="0.9571%" y="436" width="0.3589%" height="15" fill="rgb(246,177,23)" fg:x="48" fg:w="18"/><text x="1.2071%" y="446.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (18 samples, 0.36%)</title><rect x="0.9571%" y="452" width="0.3589%" height="15" fill="rgb(230,62,27)" fg:x="48" fg:w="18"/><text x="1.2071%" y="462.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (18 samples, 0.36%)</title><rect x="0.9571%" y="468" width="0.3589%" height="15" fill="rgb(216,154,8)" fg:x="48" fg:w="18"/><text x="1.2071%" y="478.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (18 samples, 0.36%)</title><rect x="0.9571%" y="484" width="0.3589%" height="15" fill="rgb(244,35,45)" fg:x="48" fg:w="18"/><text x="1.2071%" y="494.50"></text></g><g><title>&lt;module&gt; (pydantic\__init__.py:1) (18 samples, 0.36%)</title><rect x="0.9571%" y="500" width="0.3589%" height="15" fill="rgb(251,115,12)" fg:x="48" fg:w="18"/><text x="1.2071%" y="510.50"></text></g><g><title>__getattr__ (pydantic\__init__.py:430) (7 samples, 0.14%)</title><rect x="1.3559%" y="596" width="0.1396%" height="15" fill="rgb(240,54,50)" fg:x="68" fg:w="7"/><text x="1.6059%" y="606.50"></text></g><g><title>getattr_migration.&lt;locals&gt;.wrapper (pydantic\_migration.py:265) (7 samples, 0.14%)</title><rect x="1.3559%" y="612" width="0.1396%" height="15" fill="rgb(233,84,52)" fg:x="68" fg:w="7"/><text x="1.6059%" y="622.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (7 samples, 0.14%)</title><rect x="1.3559%" y="628" width="0.1396%" height="15" fill="rgb(207,117,47)" fg:x="68" fg:w="7"/><text x="1.6059%" y="638.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (7 samples, 0.14%)</title><rect x="1.3559%" y="644" width="0.1396%" height="15" fill="rgb(249,43,39)" fg:x="68" fg:w="7"/><text x="1.6059%" y="654.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (7 samples, 0.14%)</title><rect x="1.3559%" y="660" width="0.1396%" height="15" fill="rgb(209,38,44)" fg:x="68" fg:w="7"/><text x="1.6059%" y="670.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (7 samples, 0.14%)</title><rect x="1.3559%" y="676" width="0.1396%" height="15" fill="rgb(236,212,23)" fg:x="68" fg:w="7"/><text x="1.6059%" y="686.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (7 samples, 0.14%)</title><rect x="1.3559%" y="692" width="0.1396%" height="15" fill="rgb(242,79,21)" fg:x="68" fg:w="7"/><text x="1.6059%" y="702.50"></text></g><g><title>&lt;module&gt; (pydantic\_internal\_validators.py:1) (7 samples, 0.14%)</title><rect x="1.3559%" y="708" width="0.1396%" height="15" fill="rgb(211,96,35)" fg:x="68" fg:w="7"/><text x="1.6059%" y="718.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (7 samples, 0.14%)</title><rect x="1.3559%" y="724" width="0.1396%" height="15" fill="rgb(253,215,40)" fg:x="68" fg:w="7"/><text x="1.6059%" y="734.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (7 samples, 0.14%)</title><rect x="1.3559%" y="740" width="0.1396%" height="15" fill="rgb(211,81,21)" fg:x="68" fg:w="7"/><text x="1.6059%" y="750.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (7 samples, 0.14%)</title><rect x="1.3559%" y="756" width="0.1396%" height="15" fill="rgb(208,190,38)" fg:x="68" fg:w="7"/><text x="1.6059%" y="766.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (7 samples, 0.14%)</title><rect x="1.3559%" y="772" width="0.1396%" height="15" fill="rgb(235,213,38)" fg:x="68" fg:w="7"/><text x="1.6059%" y="782.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (7 samples, 0.14%)</title><rect x="1.3559%" y="788" width="0.1396%" height="15" fill="rgb(237,122,38)" fg:x="68" fg:w="7"/><text x="1.6059%" y="798.50"></text></g><g><title>&lt;module&gt; (zoneinfo\__init__.py:1) (7 samples, 0.14%)</title><rect x="1.3559%" y="804" width="0.1396%" height="15" fill="rgb(244,218,35)" fg:x="68" fg:w="7"/><text x="1.6059%" y="814.50"></text></g><g><title>_handle_fromlist (&lt;frozen importlib._bootstrap&gt;:1407) (7 samples, 0.14%)</title><rect x="1.3559%" y="820" width="0.1396%" height="15" fill="rgb(240,68,47)" fg:x="68" fg:w="7"/><text x="1.6059%" y="830.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (7 samples, 0.14%)</title><rect x="1.3559%" y="836" width="0.1396%" height="15" fill="rgb(210,16,53)" fg:x="68" fg:w="7"/><text x="1.6059%" y="846.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (7 samples, 0.14%)</title><rect x="1.3559%" y="852" width="0.1396%" height="15" fill="rgb(235,124,12)" fg:x="68" fg:w="7"/><text x="1.6059%" y="862.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (7 samples, 0.14%)</title><rect x="1.3559%" y="868" width="0.1396%" height="15" fill="rgb(224,169,11)" fg:x="68" fg:w="7"/><text x="1.6059%" y="878.50"></text></g><g><title>&lt;module&gt; (pydantic\fields.py:1) (18 samples, 0.36%)</title><rect x="1.3360%" y="564" width="0.3589%" height="15" fill="rgb(250,166,2)" fg:x="67" fg:w="18"/><text x="1.5860%" y="574.50"></text></g><g><title>_handle_fromlist (&lt;frozen importlib._bootstrap&gt;:1407) (17 samples, 0.34%)</title><rect x="1.3559%" y="580" width="0.3390%" height="15" fill="rgb(242,216,29)" fg:x="68" fg:w="17"/><text x="1.6059%" y="590.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (10 samples, 0.20%)</title><rect x="1.4955%" y="596" width="0.1994%" height="15" fill="rgb(230,116,27)" fg:x="75" fg:w="10"/><text x="1.7455%" y="606.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (10 samples, 0.20%)</title><rect x="1.4955%" y="612" width="0.1994%" height="15" fill="rgb(228,99,48)" fg:x="75" fg:w="10"/><text x="1.7455%" y="622.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (10 samples, 0.20%)</title><rect x="1.4955%" y="628" width="0.1994%" height="15" fill="rgb(253,11,6)" fg:x="75" fg:w="10"/><text x="1.7455%" y="638.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (10 samples, 0.20%)</title><rect x="1.4955%" y="644" width="0.1994%" height="15" fill="rgb(247,143,39)" fg:x="75" fg:w="10"/><text x="1.7455%" y="654.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (10 samples, 0.20%)</title><rect x="1.4955%" y="660" width="0.1994%" height="15" fill="rgb(236,97,10)" fg:x="75" fg:w="10"/><text x="1.7455%" y="670.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (9 samples, 0.18%)</title><rect x="1.5155%" y="676" width="0.1795%" height="15" fill="rgb(233,208,19)" fg:x="76" fg:w="9"/><text x="1.7655%" y="686.50"></text></g><g><title>&lt;module&gt; (pydantic\types.py:1) (9 samples, 0.18%)</title><rect x="1.5155%" y="692" width="0.1795%" height="15" fill="rgb(216,164,2)" fg:x="76" fg:w="9"/><text x="1.7655%" y="702.50"></text></g><g><title>_handle_fromlist (&lt;frozen importlib._bootstrap&gt;:1407) (44 samples, 0.88%)</title><rect x="0.9571%" y="292" width="0.8774%" height="15" fill="rgb(220,129,5)" fg:x="48" fg:w="44"/><text x="1.2071%" y="302.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (44 samples, 0.88%)</title><rect x="0.9571%" y="308" width="0.8774%" height="15" fill="rgb(242,17,10)" fg:x="48" fg:w="44"/><text x="1.2071%" y="318.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (44 samples, 0.88%)</title><rect x="0.9571%" y="324" width="0.8774%" height="15" fill="rgb(242,107,0)" fg:x="48" fg:w="44"/><text x="1.2071%" y="334.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (44 samples, 0.88%)</title><rect x="0.9571%" y="340" width="0.8774%" height="15" fill="rgb(251,28,31)" fg:x="48" fg:w="44"/><text x="1.2071%" y="350.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (44 samples, 0.88%)</title><rect x="0.9571%" y="356" width="0.8774%" height="15" fill="rgb(233,223,10)" fg:x="48" fg:w="44"/><text x="1.2071%" y="366.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (44 samples, 0.88%)</title><rect x="0.9571%" y="372" width="0.8774%" height="15" fill="rgb(215,21,27)" fg:x="48" fg:w="44"/><text x="1.2071%" y="382.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (44 samples, 0.88%)</title><rect x="0.9571%" y="388" width="0.8774%" height="15" fill="rgb(232,23,21)" fg:x="48" fg:w="44"/><text x="1.2071%" y="398.50"></text></g><g><title>&lt;module&gt; (typer\_adapters.py:1) (44 samples, 0.88%)</title><rect x="0.9571%" y="404" width="0.8774%" height="15" fill="rgb(244,5,23)" fg:x="48" fg:w="44"/><text x="1.2071%" y="414.50"></text></g><g><title>_handle_fromlist (&lt;frozen importlib._bootstrap&gt;:1407) (26 samples, 0.52%)</title><rect x="1.3161%" y="420" width="0.5184%" height="15" fill="rgb(226,81,46)" fg:x="66" fg:w="26"/><text x="1.5661%" y="430.50"></text></g><g><title>__getattr__ (pydantic\__init__.py:430) (26 samples, 0.52%)</title><rect x="1.3161%" y="436" width="0.5184%" height="15" fill="rgb(247,70,30)" fg:x="66" fg:w="26"/><text x="1.5661%" y="446.50"></text></g><g><title>import_module (importlib\__init__.py:71) (26 samples, 0.52%)</title><rect x="1.3161%" y="452" width="0.5184%" height="15" fill="rgb(212,68,19)" fg:x="66" fg:w="26"/><text x="1.5661%" y="462.50"></text></g><g><title>_gcd_import (&lt;frozen importlib._bootstrap&gt;:1392) (26 samples, 0.52%)</title><rect x="1.3161%" y="468" width="0.5184%" height="15" fill="rgb(240,187,13)" fg:x="66" fg:w="26"/><text x="1.5661%" y="478.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (26 samples, 0.52%)</title><rect x="1.3161%" y="484" width="0.5184%" height="15" fill="rgb(223,113,26)" fg:x="66" fg:w="26"/><text x="1.5661%" y="494.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (26 samples, 0.52%)</title><rect x="1.3161%" y="500" width="0.5184%" height="15" fill="rgb(206,192,2)" fg:x="66" fg:w="26"/><text x="1.5661%" y="510.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (25 samples, 0.50%)</title><rect x="1.3360%" y="516" width="0.4985%" height="15" fill="rgb(241,108,4)" fg:x="67" fg:w="25"/><text x="1.5860%" y="526.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (25 samples, 0.50%)</title><rect x="1.3360%" y="532" width="0.4985%" height="15" fill="rgb(247,173,49)" fg:x="67" fg:w="25"/><text x="1.5860%" y="542.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (25 samples, 0.50%)</title><rect x="1.3360%" y="548" width="0.4985%" height="15" fill="rgb(224,114,35)" fg:x="67" fg:w="25"/><text x="1.5860%" y="558.50"></text></g><g><title>Command.make_context (typer\_click\core.py:694) (49 samples, 0.98%)</title><rect x="0.9571%" y="180" width="0.9771%" height="15" fill="rgb(245,159,27)" fg:x="48" fg:w="49"/><text x="1.2071%" y="190.50"></text></g><g><title>TyperGroup.parse_args (typer\core.py:1189) (49 samples, 0.98%)</title><rect x="0.9571%" y="196" width="0.9771%" height="15" fill="rgb(245,172,44)" fg:x="48" fg:w="49"/><text x="1.2071%" y="206.50"></text></g><g><title>Command.parse_args (typer\_click\core.py:718) (49 samples, 0.98%)</title><rect x="0.9571%" y="212" width="0.9771%" height="15" fill="rgb(236,23,11)" fg:x="48" fg:w="49"/><text x="1.2071%" y="222.50"></text></g><g><title>Parameter.handle_parse_result (typer\_click\core.py:979) (49 samples, 0.98%)</title><rect x="0.9571%" y="228" width="0.9771%" height="15" fill="rgb(205,117,38)" fg:x="48" fg:w="49"/><text x="1.2071%" y="238.50"></text></g><g><title>_TyperParameter.process_value (typer\core.py:106) (49 samples, 0.98%)</title><rect x="0.9571%" y="244" width="0.9771%" height="15" fill="rgb(237,72,25)" fg:x="48" fg:w="49"/><text x="1.2071%" y="254.50"></text></g><g><title>_TyperParameter.get_runtime_param (typer\core.py:100) (49 samples, 0.98%)</title><rect x="0.9571%" y="260" width="0.9771%" height="15" fill="rgb(244,70,9)" fg:x="48" fg:w="49"/><text x="1.2071%" y="270.50"></text></g><g><title>build_runtime_param (typer\_coercion.py:237) (49 samples, 0.98%)</title><rect x="0.9571%" y="276" width="0.9771%" height="15" fill="rgb(217,125,39)" fg:x="48" fg:w="49"/><text x="1.2071%" y="286.50"></text></g><g><title>merge (findex\parallel.py:179) (198 samples, 3.95%)</title><rect x="2.2532%" y="276" width="3.9482%" height="15" fill="rgb(235,36,10)" fg:x="113" fg:w="198"/><text x="2.5032%" y="286.50">merg..</text></g><g><title>merge.&lt;locals&gt;.&lt;genexpr&gt; (findex\parallel.py:204) (128 samples, 2.55%)</title><rect x="3.6491%" y="292" width="2.5523%" height="15" fill="rgb(251,123,47)" fg:x="183" fg:w="128"/><text x="3.8991%" y="302.50">me..</text></g><g><title>build_partial.&lt;locals&gt;.&lt;genexpr&gt; (findex\parallel.py:149) (54 samples, 1.08%)</title><rect x="20.2792%" y="308" width="1.0768%" height="15" fill="rgb(221,13,13)" fg:x="1017" fg:w="54"/><text x="20.5292%" y="318.50"></text></g><g><title>Counter.__init__ (collections\__init__.py:602) (6 samples, 0.12%)</title><rect x="37.5872%" y="324" width="0.1196%" height="15" fill="rgb(238,131,9)" fg:x="1885" fg:w="6"/><text x="37.8372%" y="334.50"></text></g><g><title>Counter.__missing__ (collections\__init__.py:616) (16 samples, 0.32%)</title><rect x="37.7069%" y="324" width="0.3190%" height="15" fill="rgb(211,50,8)" fg:x="1891" fg:w="16"/><text x="37.9569%" y="334.50"></text></g><g><title>count_tokens (findex\index.py:285) (2,638 samples, 52.60%)</title><rect x="21.3559%" y="308" width="52.6022%" height="15" fill="rgb(245,182,24)" fg:x="1071" fg:w="2638"/><text x="21.6059%" y="318.50">count_tokens (findex\index.py:285)</text></g><g><title>tokenize (findex\tokenize.py:44) (1,802 samples, 35.93%)</title><rect x="38.0259%" y="324" width="35.9322%" height="15" fill="rgb(242,14,37)" fg:x="1907" fg:w="1802"/><text x="38.2759%" y="334.50">tokenize (findex\tokenize.py:44)</text></g><g><title>Console.render (rich\console.py:1294) (6 samples, 0.12%)</title><rect x="74.4167%" y="452" width="0.1196%" height="15" fill="rgb(246,228,12)" fg:x="3732" fg:w="6"/><text x="74.6667%" y="462.50"></text></g><g><title>Table.__rich_console__ (rich\table.py:475) (6 samples, 0.12%)</title><rect x="74.4167%" y="468" width="0.1196%" height="15" fill="rgb(213,55,15)" fg:x="3732" fg:w="6"/><text x="74.6667%" y="478.50"></text></g><g><title>Table._render (rich\table.py:755) (6 samples, 0.12%)</title><rect x="74.4167%" y="484" width="0.1196%" height="15" fill="rgb(209,9,3)" fg:x="3732" fg:w="6"/><text x="74.6667%" y="494.50"></text></g><g><title>Console.print (rich\console.py:1652) (10 samples, 0.20%)</title><rect x="74.3569%" y="436" width="0.1994%" height="15" fill="rgb(230,59,30)" fg:x="3729" fg:w="10"/><text x="74.6069%" y="446.50"></text></g><g><title>Highlighter.__call__ (rich\highlighter.py:20) (6 samples, 0.12%)</title><rect x="74.5763%" y="452" width="0.1196%" height="15" fill="rgb(209,121,21)" fg:x="3740" fg:w="6"/><text x="74.8263%" y="462.50"></text></g><g><title>RegexHighlighter.highlight (rich\highlighter.py:67) (6 samples, 0.12%)</title><rect x="74.5763%" y="468" width="0.1196%" height="15" fill="rgb(220,109,13)" fg:x="3740" fg:w="6"/><text x="74.8263%" y="478.50"></text></g><g><title>Text.highlight_regex (rich\text.py:593) (6 samples, 0.12%)</title><rect x="74.5763%" y="484" width="0.1196%" height="15" fill="rgb(232,18,1)" fg:x="3740" fg:w="6"/><text x="74.8263%" y="494.50"></text></g><g><title>Logger.handle (logging\__init__.py:1672) (18 samples, 0.36%)</title><rect x="74.3569%" y="372" width="0.3589%" height="15" fill="rgb(215,41,42)" fg:x="3729" fg:w="18"/><text x="74.6069%" y="382.50"></text></g><g><title>Logger.callHandlers (logging\__init__.py:1730) (18 samples, 0.36%)</title><rect x="74.3569%" y="388" width="0.3589%" height="15" fill="rgb(224,123,36)" fg:x="3729" fg:w="18"/><text x="74.6069%" y="398.50"></text></g><g><title>Handler.handle (logging\__init__.py:1011) (18 samples, 0.36%)</title><rect x="74.3569%" y="404" width="0.3589%" height="15" fill="rgb(240,125,3)" fg:x="3729" fg:w="18"/><text x="74.6069%" y="414.50"></text></g><g><title>RichHandler.emit (rich\logging.py:138) (18 samples, 0.36%)</title><rect x="74.3569%" y="420" width="0.3589%" height="15" fill="rgb(205,98,50)" fg:x="3729" fg:w="18"/><text x="74.6069%" y="430.50"></text></g><g><title>RichHandler.render_message (rich\logging.py:190) (7 samples, 0.14%)</title><rect x="74.5763%" y="436" width="0.1396%" height="15" fill="rgb(205,185,37)" fg:x="3740" fg:w="7"/><text x="74.8263%" y="446.50"></text></g><g><title>Logger.warning (logging\__init__.py:1527) (19 samples, 0.38%)</title><rect x="74.3569%" y="340" width="0.3789%" height="15" fill="rgb(238,207,15)" fg:x="3729" fg:w="19"/><text x="74.6069%" y="350.50"></text></g><g><title>Logger._log (logging\__init__.py:1646) (19 samples, 0.38%)</title><rect x="74.3569%" y="356" width="0.3789%" height="15" fill="rgb(213,199,42)" fg:x="3729" fg:w="19"/><text x="74.6069%" y="366.50"></text></g><g><title>BufferedIncrementalDecoder.decode (&lt;frozen codecs&gt;:322) (9 samples, 0.18%)</title><rect x="80.1994%" y="372" width="0.1795%" height="15" fill="rgb(235,201,11)" fg:x="4022" fg:w="9"/><text x="80.4494%" y="382.50"></text></g><g><title>Path.read_text (pathlib\_local.py:539) (851 samples, 16.97%)</title><rect x="74.7358%" y="340" width="16.9691%" height="15" fill="rgb(207,46,11)" fg:x="3748" fg:w="851"/><text x="74.9858%" y="350.50">Path.read_text (pathlib\_l..</text></g><g><title>PathBase.read_text (pathlib\_abc.py:628) (845 samples, 16.85%)</title><rect x="74.8554%" y="356" width="16.8495%" height="15" fill="rgb(241,35,35)" fg:x="3754" fg:w="845"/><text x="75.1054%" y="366.50">PathBase.read_text (pathli..</text></g><g><title>Path.open (pathlib\_local.py:529) (568 samples, 11.33%)</title><rect x="80.3789%" y="372" width="11.3260%" height="15" fill="rgb(243,32,47)" fg:x="4031" fg:w="568"/><text x="80.6289%" y="382.50">Path.open (pathli..</text></g><g><title>PurePath.__eq__ (pathlib\_local.py:193) (22 samples, 0.44%)</title><rect x="91.7049%" y="340" width="0.4387%" height="15" fill="rgb(247,202,23)" fg:x="4599" fg:w="22"/><text x="91.9549%" y="350.50"></text></g><g><title>PurePath._str_normcase (pathlib\_local.py:174) (19 samples, 0.38%)</title><rect x="91.7647%" y="356" width="0.3789%" height="15" fill="rgb(219,102,11)" fg:x="4602" fg:w="19"/><text x="92.0147%" y="366.50"></text></g><g><title>documents_from_paths (findex\corpus.py:100) (927 samples, 18.48%)</title><rect x="73.9581%" y="308" width="18.4845%" height="15" fill="rgb(243,110,44)" fg:x="3709" fg:w="927"/><text x="74.2081%" y="318.50">documents_from_paths (findex\..</text></g><g><title>_read_txt (findex\corpus.py:42) (922 samples, 18.38%)</title><rect x="74.0578%" y="324" width="18.3848%" height="15" fill="rgb(222,74,54)" fg:x="3714" fg:w="922"/><text x="74.3078%" y="334.50">_read_txt (findex\corpus.py:4..</text></g><g><title>__create_fn__.&lt;locals&gt;.__init__ (&lt;string&gt;:2) (11 samples, 0.22%)</title><rect x="92.2233%" y="340" width="0.2193%" height="15" fill="rgb(216,99,12)" fg:x="4625" fg:w="11"/><text x="92.4733%" y="350.50"></text></g><g><title>index_command.&lt;locals&gt;.&lt;lambda&gt; (findex\cli.py:211) (27 samples, 0.54%)</title><rect x="92.4427%" y="308" width="0.5384%" height="15" fill="rgb(226,22,26)" fg:x="4636" fg:w="27"/><text x="92.6927%" y="318.50"></text></g><g><title>Progress.advance (rich\progress.py:1517) (26 samples, 0.52%)</title><rect x="92.4626%" y="324" width="0.5184%" height="15" fill="rgb(217,163,10)" fg:x="4637" fg:w="26"/><text x="92.7126%" y="334.50"></text></g><g><title>build_parallel (findex\parallel.py:297) (4,570 samples, 91.13%)</title><rect x="2.2532%" y="260" width="91.1266%" height="15" fill="rgb(213,25,53)" fg:x="113" fg:w="4570"/><text x="2.5032%" y="270.50">build_parallel (findex\parallel.py:297)</text></g><g><title>run_chunk (findex\parallel.py:164) (4,372 samples, 87.18%)</title><rect x="6.2014%" y="276" width="87.1785%" height="15" fill="rgb(252,105,26)" fg:x="311" fg:w="4372"/><text x="6.4514%" y="286.50">run_chunk (findex\parallel.py:164)</text></g><g><title>build_partial (findex\parallel.py:129) (4,372 samples, 87.18%)</title><rect x="6.2014%" y="292" width="87.1785%" height="15" fill="rgb(220,39,43)" fg:x="311" fg:w="4372"/><text x="6.4514%" y="302.50">build_partial (findex\parallel.py:129)</text></g><g><title>make_title (findex\index.py:273) (20 samples, 0.40%)</title><rect x="92.9811%" y="308" width="0.3988%" height="15" fill="rgb(229,68,48)" fg:x="4663" fg:w="20"/><text x="93.2311%" y="318.50"></text></g><g><title>PathBase.is_file (pathlib\_abc.py:476) (54 samples, 1.08%)</title><rect x="93.3998%" y="276" width="1.0768%" height="15" fill="rgb(252,8,32)" fg:x="4684" fg:w="54"/><text x="93.6498%" y="286.50"></text></g><g><title>Path.stat (pathlib\_local.py:510) (54 samples, 1.08%)</title><rect x="93.3998%" y="292" width="1.0768%" height="15" fill="rgb(223,20,43)" fg:x="4684" fg:w="54"/><text x="93.6498%" y="302.50"></text></g><g><title>PurePathBase.suffix (pathlib\_abc.py:167) (24 samples, 0.48%)</title><rect x="94.5763%" y="276" width="0.4786%" height="15" fill="rgb(229,81,49)" fg:x="4743" fg:w="24"/><text x="94.8263%" y="286.50"></text></g><g><title>PurePath.name (pathlib\_local.py:346) (23 samples, 0.46%)</title><rect x="94.5962%" y="292" width="0.4586%" height="15" fill="rgb(236,28,36)" fg:x="4744" fg:w="23"/><text x="94.8462%" y="302.50"></text></g><g><title>PurePath._tail (pathlib\_local.py:307) (22 samples, 0.44%)</title><rect x="94.6162%" y="308" width="0.4387%" height="15" fill="rgb(249,185,26)" fg:x="4745" fg:w="22"/><text x="94.8662%" y="318.50"></text></g><g><title>PurePath._parse_path (pathlib\_local.py:257) (15 samples, 0.30%)</title><rect x="94.7557%" y="324" width="0.2991%" height="15" fill="rgb(249,174,33)" fg:x="4752" fg:w="15"/><text x="95.0057%" y="334.50"></text></g><g><title>iter_paths (findex\corpus.py:82) (98 samples, 1.95%)</title><rect x="93.3799%" y="260" width="1.9541%" height="15" fill="rgb(233,201,37)" fg:x="4683" fg:w="98"/><text x="93.6299%" y="270.50">i..</text></g><g><title>_Globber.recursive_selector.&lt;locals&gt;.select_recursive (glob.py:498) (14 samples, 0.28%)</title><rect x="95.0548%" y="276" width="0.2792%" height="15" fill="rgb(221,78,26)" fg:x="4767" fg:w="14"/><text x="95.3048%" y="286.50"></text></g><g><title>_Globber.recursive_selector.&lt;locals&gt;.select_recursive_step (glob.py:507) (14 samples, 0.28%)</title><rect x="95.0548%" y="292" width="0.2792%" height="15" fill="rgb(250,127,30)" fg:x="4767" fg:w="14"/><text x="95.3048%" y="302.50"></text></g><g><title>_Globber.wildcard_selector.&lt;locals&gt;.select_wildcard (glob.py:451) (6 samples, 0.12%)</title><rect x="95.2144%" y="308" width="0.1196%" height="15" fill="rgb(230,49,44)" fg:x="4775" fg:w="6"/><text x="95.4644%" y="318.50"></text></g><g><title>Index.doc_ids (findex\index.py:243) (11 samples, 0.22%)</title><rect x="97.6670%" y="292" width="0.2193%" height="15" fill="rgb(229,67,23)" fg:x="4898" fg:w="11"/><text x="97.9170%" y="302.50"></text></g><g><title>Command.invoke (typer\_click\core.py:736) (4,849 samples, 96.69%)</title><rect x="1.9342%" y="196" width="96.6899%" height="15" fill="rgb(249,83,47)" fg:x="97" fg:w="4849"/><text x="2.1842%" y="206.50">Command.invoke (typer\_click\core.py:736)</text></g><g><title>Context.invoke (typer\_click\core.py:475) (4,849 samples, 96.69%)</title><rect x="1.9342%" y="212" width="96.6899%" height="15" fill="rgb(215,43,3)" fg:x="97" fg:w="4849"/><text x="2.1842%" y="222.50">Context.invoke (typer\_click\core.py:475)</text></g><g><title>get_callback.&lt;locals&gt;.wrapper (typer\main.py:1437) (4,849 samples, 96.69%)</title><rect x="1.9342%" y="228" width="96.6899%" height="15" fill="rgb(238,154,13)" fg:x="97" fg:w="4849"/><text x="2.1842%" y="238.50">get_callback.&lt;locals&gt;.wrapper (typer\main.py:1437)</text></g><g><title>index_command (findex\cli.py:165) (4,846 samples, 96.63%)</title><rect x="1.9940%" y="244" width="96.6301%" height="15" fill="rgb(219,56,2)" fg:x="100" fg:w="4846"/><text x="2.2440%" y="254.50">index_command (findex\cli.py:165)</text></g><g><title>save (findex\store.py:47) (165 samples, 3.29%)</title><rect x="95.3340%" y="260" width="3.2901%" height="15" fill="rgb(233,0,4)" fg:x="4781" fg:w="165"/><text x="95.5840%" y="270.50">sav..</text></g><g><title>_save_binary (findex\store.py:83) (156 samples, 3.11%)</title><rect x="95.5135%" y="276" width="3.1107%" height="15" fill="rgb(235,30,7)" fg:x="4790" fg:w="156"/><text x="95.7635%" y="286.50">_sa..</text></g><g><title>dumps (json\__init__.py:185) (26 samples, 0.52%)</title><rect x="98.1057%" y="292" width="0.5184%" height="15" fill="rgb(250,79,13)" fg:x="4920" fg:w="26"/><text x="98.3557%" y="302.50"></text></g><g><title>JSONEncoder.encode (json\encoder.py:185) (26 samples, 0.52%)</title><rect x="98.1057%" y="308" width="0.5184%" height="15" fill="rgb(211,146,34)" fg:x="4920" fg:w="26"/><text x="98.3557%" y="318.50"></text></g><g><title>JSONEncoder.iterencode (json\encoder.py:207) (26 samples, 0.52%)</title><rect x="98.1057%" y="324" width="0.5184%" height="15" fill="rgb(228,22,38)" fg:x="4920" fg:w="26"/><text x="98.3557%" y="334.50"></text></g><g><title>Command.__call__ (typer\_click\core.py:807) (4,899 samples, 97.69%)</title><rect x="0.9571%" y="132" width="97.6869%" height="15" fill="rgb(235,168,5)" fg:x="48" fg:w="4899"/><text x="1.2071%" y="142.50">Command.__call__ (typer\_click\core.py:807)</text></g><g><title>TyperGroup.main (typer\core.py:1300) (4,899 samples, 97.69%)</title><rect x="0.9571%" y="148" width="97.6869%" height="15" fill="rgb(221,155,16)" fg:x="48" fg:w="4899"/><text x="1.2071%" y="158.50">TyperGroup.main (typer\core.py:1300)</text></g><g><title>_main (typer\core.py:306) (4,899 samples, 97.69%)</title><rect x="0.9571%" y="164" width="97.6869%" height="15" fill="rgb(215,215,53)" fg:x="48" fg:w="4899"/><text x="1.2071%" y="174.50">_main (typer\core.py:306)</text></g><g><title>TyperGroup.invoke (typer\core.py:1200) (4,850 samples, 96.71%)</title><rect x="1.9342%" y="180" width="96.7099%" height="15" fill="rgb(223,4,10)" fg:x="97" fg:w="4850"/><text x="2.1842%" y="190.50">TyperGroup.invoke (typer\core.py:1200)</text></g><g><title>Typer.__call__ (typer\main.py:1122) (4,900 samples, 97.71%)</title><rect x="0.9571%" y="116" width="97.7069%" height="15" fill="rgb(234,103,6)" fg:x="48" fg:w="4900"/><text x="1.2071%" y="126.50">Typer.__call__ (typer\main.py:1122)</text></g><g><title>&lt;module&gt; (asyncio\__init__.py:1) (11 samples, 0.22%)</title><rect x="98.6839%" y="292" width="0.2193%" height="15" fill="rgb(227,97,0)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="302.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (11 samples, 0.22%)</title><rect x="98.6839%" y="308" width="0.2193%" height="15" fill="rgb(234,150,53)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="318.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (11 samples, 0.22%)</title><rect x="98.6839%" y="324" width="0.2193%" height="15" fill="rgb(228,201,54)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="334.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (11 samples, 0.22%)</title><rect x="98.6839%" y="340" width="0.2193%" height="15" fill="rgb(222,22,37)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="350.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (11 samples, 0.22%)</title><rect x="98.6839%" y="356" width="0.2193%" height="15" fill="rgb(237,53,32)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="366.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (11 samples, 0.22%)</title><rect x="98.6839%" y="372" width="0.2193%" height="15" fill="rgb(233,25,53)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="382.50"></text></g><g><title>&lt;module&gt; (asyncio\base_events.py:1) (11 samples, 0.22%)</title><rect x="98.6839%" y="388" width="0.2193%" height="15" fill="rgb(210,40,34)" fg:x="4949" fg:w="11"/><text x="98.9339%" y="398.50"></text></g><g><title>_handle_fromlist (&lt;frozen importlib._bootstrap&gt;:1407) (9 samples, 0.18%)</title><rect x="98.7238%" y="404" width="0.1795%" height="15" fill="rgb(241,220,44)" fg:x="4951" fg:w="9"/><text x="98.9738%" y="414.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (9 samples, 0.18%)</title><rect x="98.7238%" y="420" width="0.1795%" height="15" fill="rgb(235,28,35)" fg:x="4951" fg:w="9"/><text x="98.9738%" y="430.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (9 samples, 0.18%)</title><rect x="98.7238%" y="436" width="0.1795%" height="15" fill="rgb(210,56,17)" fg:x="4951" fg:w="9"/><text x="98.9738%" y="446.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (9 samples, 0.18%)</title><rect x="98.7238%" y="452" width="0.1795%" height="15" fill="rgb(224,130,29)" fg:x="4951" fg:w="9"/><text x="98.9738%" y="462.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (8 samples, 0.16%)</title><rect x="98.7438%" y="468" width="0.1595%" height="15" fill="rgb(235,212,8)" fg:x="4952" fg:w="8"/><text x="98.9938%" y="478.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (8 samples, 0.16%)</title><rect x="98.7438%" y="484" width="0.1595%" height="15" fill="rgb(223,33,50)" fg:x="4952" fg:w="8"/><text x="98.9938%" y="494.50"></text></g><g><title>&lt;module&gt; (httpx\_api.py:1) (18 samples, 0.36%)</title><rect x="98.9831%" y="580" width="0.3589%" height="15" fill="rgb(219,149,13)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="590.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (18 samples, 0.36%)</title><rect x="98.9831%" y="596" width="0.3589%" height="15" fill="rgb(250,156,29)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="606.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (18 samples, 0.36%)</title><rect x="98.9831%" y="612" width="0.3589%" height="15" fill="rgb(216,193,19)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="622.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (18 samples, 0.36%)</title><rect x="98.9831%" y="628" width="0.3589%" height="15" fill="rgb(216,135,14)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="638.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (18 samples, 0.36%)</title><rect x="98.9831%" y="644" width="0.3589%" height="15" fill="rgb(241,47,5)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="654.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (18 samples, 0.36%)</title><rect x="98.9831%" y="660" width="0.3589%" height="15" fill="rgb(233,42,35)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="670.50"></text></g><g><title>&lt;module&gt; (httpx\_client.py:1) (18 samples, 0.36%)</title><rect x="98.9831%" y="676" width="0.3589%" height="15" fill="rgb(231,13,6)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="686.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (18 samples, 0.36%)</title><rect x="98.9831%" y="692" width="0.3589%" height="15" fill="rgb(207,181,40)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="702.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (18 samples, 0.36%)</title><rect x="98.9831%" y="708" width="0.3589%" height="15" fill="rgb(254,173,49)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="718.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (18 samples, 0.36%)</title><rect x="98.9831%" y="724" width="0.3589%" height="15" fill="rgb(221,1,38)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="734.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (18 samples, 0.36%)</title><rect x="98.9831%" y="740" width="0.3589%" height="15" fill="rgb(206,124,46)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="750.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (18 samples, 0.36%)</title><rect x="98.9831%" y="756" width="0.3589%" height="15" fill="rgb(249,21,11)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="766.50"></text></g><g><title>&lt;module&gt; (httpx\_auth.py:1) (18 samples, 0.36%)</title><rect x="98.9831%" y="772" width="0.3589%" height="15" fill="rgb(222,201,40)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="782.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (18 samples, 0.36%)</title><rect x="98.9831%" y="788" width="0.3589%" height="15" fill="rgb(235,61,29)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="798.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (18 samples, 0.36%)</title><rect x="98.9831%" y="804" width="0.3589%" height="15" fill="rgb(219,207,3)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="814.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (18 samples, 0.36%)</title><rect x="98.9831%" y="820" width="0.3589%" height="15" fill="rgb(222,56,46)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="830.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (18 samples, 0.36%)</title><rect x="98.9831%" y="836" width="0.3589%" height="15" fill="rgb(239,76,54)" fg:x="4964" fg:w="18"/><text x="99.2331%" y="846.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (16 samples, 0.32%)</title><rect x="99.0229%" y="852" width="0.3190%" height="15" fill="rgb(231,124,27)" fg:x="4966" fg:w="16"/><text x="99.2729%" y="862.50"></text></g><g><title>&lt;module&gt; (urllib\request.py:1) (11 samples, 0.22%)</title><rect x="99.1226%" y="868" width="0.2193%" height="15" fill="rgb(249,195,6)" fg:x="4971" fg:w="11"/><text x="99.3726%" y="878.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (11 samples, 0.22%)</title><rect x="99.1226%" y="884" width="0.2193%" height="15" fill="rgb(237,174,47)" fg:x="4971" fg:w="11"/><text x="99.3726%" y="894.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (11 samples, 0.22%)</title><rect x="99.1226%" y="900" width="0.2193%" height="15" fill="rgb(206,201,31)" fg:x="4971" fg:w="11"/><text x="99.3726%" y="910.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (8 samples, 0.16%)</title><rect x="99.1825%" y="916" width="0.1595%" height="15" fill="rgb(231,57,52)" fg:x="4974" fg:w="8"/><text x="99.4325%" y="926.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (8 samples, 0.16%)</title><rect x="99.1825%" y="932" width="0.1595%" height="15" fill="rgb(248,177,22)" fg:x="4974" fg:w="8"/><text x="99.4325%" y="942.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (7 samples, 0.14%)</title><rect x="99.2024%" y="948" width="0.1396%" height="15" fill="rgb(215,211,37)" fg:x="4975" fg:w="7"/><text x="99.4524%" y="958.50"></text></g><g><title>&lt;module&gt; (http\client.py:1) (7 samples, 0.14%)</title><rect x="99.2024%" y="964" width="0.1396%" height="15" fill="rgb(241,128,51)" fg:x="4975" fg:w="7"/><text x="99.4524%" y="974.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (7 samples, 0.14%)</title><rect x="99.2024%" y="980" width="0.1396%" height="15" fill="rgb(227,165,31)" fg:x="4975" fg:w="7"/><text x="99.4524%" y="990.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (7 samples, 0.14%)</title><rect x="99.2024%" y="996" width="0.1396%" height="15" fill="rgb(228,167,24)" fg:x="4975" fg:w="7"/><text x="99.4524%" y="1006.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (6 samples, 0.12%)</title><rect x="99.2223%" y="1012" width="0.1196%" height="15" fill="rgb(228,143,12)" fg:x="4976" fg:w="6"/><text x="99.4723%" y="1022.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (6 samples, 0.12%)</title><rect x="99.2223%" y="1028" width="0.1196%" height="15" fill="rgb(249,149,8)" fg:x="4976" fg:w="6"/><text x="99.4723%" y="1038.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (6 samples, 0.12%)</title><rect x="99.2223%" y="1044" width="0.1196%" height="15" fill="rgb(243,35,44)" fg:x="4976" fg:w="6"/><text x="99.4723%" y="1054.50"></text></g><g><title>&lt;module&gt; (findex\crawler\__init__.py:1) (33 samples, 0.66%)</title><rect x="98.9033%" y="292" width="0.6580%" height="15" fill="rgb(246,89,9)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="302.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (33 samples, 0.66%)</title><rect x="98.9033%" y="308" width="0.6580%" height="15" fill="rgb(233,213,13)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="318.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (33 samples, 0.66%)</title><rect x="98.9033%" y="324" width="0.6580%" height="15" fill="rgb(233,141,41)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="334.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (33 samples, 0.66%)</title><rect x="98.9033%" y="340" width="0.6580%" height="15" fill="rgb(239,167,4)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="350.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (33 samples, 0.66%)</title><rect x="98.9033%" y="356" width="0.6580%" height="15" fill="rgb(209,217,16)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="366.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (33 samples, 0.66%)</title><rect x="98.9033%" y="372" width="0.6580%" height="15" fill="rgb(219,88,35)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="382.50"></text></g><g><title>&lt;module&gt; (findex\crawler\crawl.py:1) (33 samples, 0.66%)</title><rect x="98.9033%" y="388" width="0.6580%" height="15" fill="rgb(220,193,23)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="398.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (33 samples, 0.66%)</title><rect x="98.9033%" y="404" width="0.6580%" height="15" fill="rgb(230,90,52)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="414.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (33 samples, 0.66%)</title><rect x="98.9033%" y="420" width="0.6580%" height="15" fill="rgb(252,106,19)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="430.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (33 samples, 0.66%)</title><rect x="98.9033%" y="436" width="0.6580%" height="15" fill="rgb(206,74,20)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="446.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (33 samples, 0.66%)</title><rect x="98.9033%" y="452" width="0.6580%" height="15" fill="rgb(230,138,44)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="462.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (33 samples, 0.66%)</title><rect x="98.9033%" y="468" width="0.6580%" height="15" fill="rgb(235,182,43)" fg:x="4960" fg:w="33"/><text x="99.1533%" y="478.50"></text></g><g><title>&lt;module&gt; (httpx\__init__.py:1) (30 samples, 0.60%)</title><rect x="98.9631%" y="484" width="0.5982%" height="15" fill="rgb(242,16,51)" fg:x="4963" fg:w="30"/><text x="99.2131%" y="494.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (30 samples, 0.60%)</title><rect x="98.9631%" y="500" width="0.5982%" height="15" fill="rgb(248,9,4)" fg:x="4963" fg:w="30"/><text x="99.2131%" y="510.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (30 samples, 0.60%)</title><rect x="98.9631%" y="516" width="0.5982%" height="15" fill="rgb(210,31,22)" fg:x="4963" fg:w="30"/><text x="99.2131%" y="526.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (30 samples, 0.60%)</title><rect x="98.9631%" y="532" width="0.5982%" height="15" fill="rgb(239,54,39)" fg:x="4963" fg:w="30"/><text x="99.2131%" y="542.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (30 samples, 0.60%)</title><rect x="98.9631%" y="548" width="0.5982%" height="15" fill="rgb(230,99,41)" fg:x="4963" fg:w="30"/><text x="99.2131%" y="558.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (29 samples, 0.58%)</title><rect x="98.9831%" y="564" width="0.5783%" height="15" fill="rgb(253,106,12)" fg:x="4964" fg:w="29"/><text x="99.2331%" y="574.50"></text></g><g><title>&lt;module&gt; (httpx\_main.py:1) (11 samples, 0.22%)</title><rect x="99.3420%" y="580" width="0.2193%" height="15" fill="rgb(213,46,41)" fg:x="4982" fg:w="11"/><text x="99.5920%" y="590.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (11 samples, 0.22%)</title><rect x="99.3420%" y="596" width="0.2193%" height="15" fill="rgb(215,133,35)" fg:x="4982" fg:w="11"/><text x="99.5920%" y="606.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (11 samples, 0.22%)</title><rect x="99.3420%" y="612" width="0.2193%" height="15" fill="rgb(213,28,5)" fg:x="4982" fg:w="11"/><text x="99.5920%" y="622.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (11 samples, 0.22%)</title><rect x="99.3420%" y="628" width="0.2193%" height="15" fill="rgb(215,77,49)" fg:x="4982" fg:w="11"/><text x="99.5920%" y="638.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (11 samples, 0.22%)</title><rect x="99.3420%" y="644" width="0.2193%" height="15" fill="rgb(248,100,22)" fg:x="4982" fg:w="11"/><text x="99.5920%" y="654.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (10 samples, 0.20%)</title><rect x="99.3619%" y="660" width="0.1994%" height="15" fill="rgb(208,67,9)" fg:x="4983" fg:w="10"/><text x="99.6119%" y="670.50"></text></g><g><title>all (5,015 samples, 100%)</title><rect x="0.0000%" y="52" width="100.0000%" height="15" fill="rgb(219,133,21)" fg:x="0" fg:w="5015"/><text x="0.2500%" y="62.50"></text></g><g><title>_run_module_as_main (&lt;frozen runpy&gt;:178) (4,980 samples, 99.30%)</title><rect x="0.6979%" y="68" width="99.3021%" height="15" fill="rgb(246,46,29)" fg:x="35" fg:w="4980"/><text x="0.9479%" y="78.50">_run_module_as_main (&lt;frozen runpy&gt;:178)</text></g><g><title>_run_code (&lt;frozen runpy&gt;:65) (4,967 samples, 99.04%)</title><rect x="0.9571%" y="84" width="99.0429%" height="15" fill="rgb(246,185,52)" fg:x="48" fg:w="4967"/><text x="1.2071%" y="94.50">_run_code (&lt;frozen runpy&gt;:65)</text></g><g><title>&lt;module&gt; (findex\__main__.py:1) (4,967 samples, 99.04%)</title><rect x="0.9571%" y="100" width="99.0429%" height="15" fill="rgb(252,136,11)" fg:x="48" fg:w="4967"/><text x="1.2071%" y="110.50">&lt;module&gt; (findex\__main__.py:1)</text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (67 samples, 1.34%)</title><rect x="98.6640%" y="116" width="1.3360%" height="15" fill="rgb(219,138,53)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="126.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (67 samples, 1.34%)</title><rect x="98.6640%" y="132" width="1.3360%" height="15" fill="rgb(211,51,23)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="142.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (67 samples, 1.34%)</title><rect x="98.6640%" y="148" width="1.3360%" height="15" fill="rgb(247,221,28)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="158.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (67 samples, 1.34%)</title><rect x="98.6640%" y="164" width="1.3360%" height="15" fill="rgb(251,222,45)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="174.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (67 samples, 1.34%)</title><rect x="98.6640%" y="180" width="1.3360%" height="15" fill="rgb(217,162,53)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="190.50"></text></g><g><title>&lt;module&gt; (findex\cli.py:1) (67 samples, 1.34%)</title><rect x="98.6640%" y="196" width="1.3360%" height="15" fill="rgb(229,93,14)" fg:x="4948" fg:w="67"/><text x="98.9140%" y="206.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (66 samples, 1.32%)</title><rect x="98.6839%" y="212" width="1.3161%" height="15" fill="rgb(209,67,49)" fg:x="4949" fg:w="66"/><text x="98.9339%" y="222.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (66 samples, 1.32%)</title><rect x="98.6839%" y="228" width="1.3161%" height="15" fill="rgb(213,87,29)" fg:x="4949" fg:w="66"/><text x="98.9339%" y="238.50"></text></g><g><title>_load_unlocked (&lt;frozen importlib._bootstrap&gt;:911) (66 samples, 1.32%)</title><rect x="98.6839%" y="244" width="1.3161%" height="15" fill="rgb(205,151,52)" fg:x="4949" fg:w="66"/><text x="98.9339%" y="254.50"></text></g><g><title>_LoaderBasics.exec_module (&lt;frozen importlib._bootstrap_external&gt;:1021) (66 samples, 1.32%)</title><rect x="98.6839%" y="260" width="1.3161%" height="15" fill="rgb(253,215,39)" fg:x="4949" fg:w="66"/><text x="98.9339%" y="270.50"></text></g><g><title>_call_with_frames_removed (&lt;frozen importlib._bootstrap&gt;:480) (66 samples, 1.32%)</title><rect x="98.6839%" y="276" width="1.3161%" height="15" fill="rgb(221,220,41)" fg:x="4949" fg:w="66"/><text x="98.9339%" y="286.50"></text></g><g><title>&lt;module&gt; (typer\__init__.py:1) (7 samples, 0.14%)</title><rect x="99.8604%" y="292" width="0.1396%" height="15" fill="rgb(218,133,21)" fg:x="5008" fg:w="7"/><text x="100.1104%" y="302.50"></text></g><g><title>_find_and_load (&lt;frozen importlib._bootstrap&gt;:1358) (7 samples, 0.14%)</title><rect x="99.8604%" y="308" width="0.1396%" height="15" fill="rgb(221,193,43)" fg:x="5008" fg:w="7"/><text x="100.1104%" y="318.50"></text></g><g><title>_find_and_load_unlocked (&lt;frozen importlib._bootstrap&gt;:1306) (7 samples, 0.14%)</title><rect x="99.8604%" y="324" width="0.1396%" height="15" fill="rgb(240,128,52)" fg:x="5008" fg:w="7"/><text x="100.1104%" y="334.50"></text></g></svg></svg>
