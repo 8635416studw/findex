@@ -1027,10 +1027,13 @@ The other process was the program itself. After an error Python keeps the calls 
 | laptop, 4 processes | lab 7 | 399 | 106 | 303 | 377 |
 | laptop, 4 processes | lab 8 | 626 | 109 | 184 | 238 |
 | the public one, 0.1 CPU | lab 7 | 13 | 1,502 | 2,014 | 2,116 |
+| the public one, 0.1 CPU | lab 8 | 31 | 672 | 795 | 900 |
 
-All 16,097 answers of these runs were 200.
+All 17,007 answers of these runs were 200.
 
 One answer, snippets included, went from 7.45 to 4.23 ms (1.8x), the server from 117 to 203 answers per second (1.7x). That is far from the speedups in M2: the search is now a small part of the work. Out of the 4.92 ms that one answer keeps the process busy, the search takes 0.28 ms, reading ten posts from the disk 2.11 ms and finding the snippets in them 0.49 ms. The rest is the way there and back: accepting the connection, reading HTTP, checking and writing JSON, the log line. It is Amdahl's law from lab 5 again: a faster search would change nothing here any more.
+
+On the public server one search takes 1.99 ms by words, 9.18 ms by meaning and 9.82 ms with both, when nobody else is asking.
 
 ### Benchmarks in CI
 

@@ -1331,5 +1331,36 @@
       "files": 2.1064000175101683,
       "snippets": 0.487149998662062
     }
+  },
+  "deployed": {
+    "url": "https://findex-8635416studw.onrender.com",
+    "stats": {
+      "documents": 18773,
+      "vocabulary": 191654,
+      "postings": 3012368,
+      "tokens": 5771516,
+      "average_document_length": 307.4,
+      "positions": true,
+      "chunks": 43137,
+      "index_size_bytes": 54480616,
+      "uptime_s": 17.9
+    },
+    "took_ms": {
+      "keyword": 1.99,
+      "semantic": 9.18,
+      "hybrid": 9.82
+    },
+    "load": {
+      "tool": "oha",
+      "requests": 910,
+      "not_200": 0,
+      "rps": 30.984100715278625,
+      "p50_ms": 671.9533,
+      "p95_ms": 794.607,
+      "p99_ms": 899.6356,
+      "seconds": 30,
+      "clients": 20,
+      "fresh_connections": false
+    }
   }
 }

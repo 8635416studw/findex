@@ -407,6 +407,7 @@ The same load test with the code of lab 7 and of lab 8:
 | laptop, 4 processes | lab 7 | 399 | 106 | 303 | 377 |
 | laptop, 4 processes | lab 8 | 626 | 109 | 184 | 238 |
 | the public one, 0.1 CPU | lab 7 | 13 | 1,502 | 2,014 | 2,116 |
+| the public one, 0.1 CPU | lab 8 | 31 | 672 | 795 | 900 |
 
 Opening the index:
 
